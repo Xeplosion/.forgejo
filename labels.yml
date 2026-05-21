@@ -1,0 +1,149 @@
+# labels.yml
+# Org-level label definitions for XeplosionGames
+# Reference file — used as documentation and as input to create-labels.sh
+#
+# EXCLUSIVE SCOPES (only one label per group allowed at a time):
+#   Kind/       — what type of work this is
+#   Priority/   — how urgent it is
+#   Resolution/ — why it was closed or confirmed valid
+#   Status/     — special attention states
+#
+# STACKABLE (multiple labels allowed):
+#   Compat/     — compatibility impact, applied to PRs
+#   Meta/       — contributor signals, applied anytime
+
+labels:
+
+  # ── Kind ─────────────────────────────────────────────────────────────────────
+  # Required on every issue. Set automatically by the issue template.
+  # Applied to PRs too — the PR fixing a bug also gets Kind/Bug.
+  # Exclusive: only one Kind label per issue/PR.
+
+  - name: "Kind/Bug"
+    color: "#d73a4a"
+    description: "Something is not working"
+
+  - name: "Kind/Feature"
+    color: "0075ca"
+    description: "New functionality"
+
+  - name: "Kind/Enhancement"
+    color: "#a2eeef"
+    description: "Improve existing functionality"
+
+  - name: "Kind/Documentation"
+    color: "#37474f"
+    description: "Documentation changes"
+
+  - name: "Kind/Security"
+    color: "#9c27b0"
+    description: "Security-related issue or fix"
+
+  - name: "Kind/Testing"
+    color: "#795548"
+    description: "Related to tests or test infrastructure"
+
+  - name: "Kind/Chore"
+    color: "#e4e669"
+    description: "Maintenance, dependencies, tooling, tech debt"
+
+  - name: "Kind/Investigation"
+    color: "#f9d0c4"
+    description: "Research or spike — output is findings, not necessarily a PR"
+
+  - name: "Kind/Question"
+    color: "#d876e3"
+    description: "Question or discussion — no code change intended"
+
+  # ── Priority ──────────────────────────────────────────────────────────────────
+  # Encouraged on every issue. Assigned by a reviewer during triage.
+  # Not required on PRs — they inherit urgency from their linked issue.
+  # Exclusive: only one Priority label per issue.
+
+  - name: "Priority/Critical"
+    color: "#b71c1c"
+    description: "Drop everything — production is broken or data is at risk"
+
+  - name: "Priority/High"
+    color: "#d32f2f"
+    description: "Next up — significant impact, should ship soon"
+
+  - name: "Priority/Medium"
+    color: "#e64a19"
+    description: "Important but not blocking anything"
+
+  - name: "Priority/Low"
+    color: "#4caf50"
+    description: "Nice to have — pick up when bandwidth allows"
+
+  # ── Resolution ────────────────────────────────────────────────────────────────
+  # Required before an issue can leave Triage.
+  # Answers: is this valid? If not, why is it being closed?
+  # Exclusive: only one Resolution label per issue.
+
+  - name: "Resolution/Confirmed"
+    color: "#795548"
+    description: "Issue is valid and ready to be worked on"
+
+  - name: "Resolution/Duplicate"
+    color: "#616161"
+    description: "Already tracked in another issue"
+
+  - name: "Resolution/Invalid"
+    color: "#546e7a"
+    description: "Cannot reproduce, out of scope, or not a real issue"
+
+  - name: "Resolution/Won't Fix"
+    color: "#eeeeee"
+    description: "Acknowledged but will not be addressed"
+
+  # ── Status ────────────────────────────────────────────────────────────────────
+  # Status/Needs Triage is set automatically by every issue template on submission.
+  # The other Status labels are applied manually only when something needs
+  # special attention. Most issues will only ever have Status/Needs Triage
+  # and then have it removed when they leave Triage.
+  # Exclusive: only one Status label per issue.
+
+  - name: "Status/Needs Triage"
+    color: "#ededed"
+    description: "Newly opened — awaiting review, kind, and priority assignment"
+
+  - name: "Status/Needs More Info"
+    color: "#424242"
+    description: "Waiting on additional information from the reporter"
+
+  - name: "Status/Blocked"
+    color: "#880e4f"
+    description: "Cannot proceed — waiting on something external"
+
+  - name: "Status/Abandoned"
+    color: "#222222"
+    description: "Work was started but the contributor stepped away"
+
+  # ── Compat ────────────────────────────────────────────────────────────────────
+  # Applied to PRs that have compatibility implications.
+  # Stackable: a PR can be both Breaking and Deprecation.
+
+  - name: "Compat/Breaking"
+    color: "#c62828"
+    description: "Introduces a breaking change — not backward compatible"
+
+  - name: "Compat/Deprecation"
+    color: "#fbca04"
+    description: "Deprecates something that will be removed in a future release"
+
+  # ── Meta ──────────────────────────────────────────────────────────────────────
+  # Contributor-facing signals. Applied to issues by maintainers anytime.
+  # Stackable: multiple Meta labels can be applied.
+
+  - name: "Meta/Good First Issue"
+    color: "#7057ff"
+    description: "Good entry point for new contributors"
+
+  - name: "Meta/Help Wanted"
+    color: "#008672"
+    description: "Extra attention or outside help welcome"
+
+  - name: "Meta/Stale"
+    color: "#ededed"
+    description: "No activity for 60+ days — will be closed if no response"

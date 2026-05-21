@@ -1,6 +1,6 @@
 name: Feature Request
 about: Propose new functionality or an enhancement
-labels: ["type:feature", "status:needs-triage"]
+labels: ["Kind/Feature", "Status/Needs Triage"]
 body:
   - type: markdown
     attributes:

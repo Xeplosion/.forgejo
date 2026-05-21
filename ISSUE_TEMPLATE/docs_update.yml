@@ -1,6 +1,6 @@
 name: Docs Update
 about: Documentation is missing, incorrect, or outdated
-labels: ["type:docs", "status:needs-triage"]
+labels: ["Kind/Documentation", "Status/Needs Triage"]
 body:
   - type: markdown
     attributes:
@@ -40,7 +40,6 @@ body:
     id: context
     attributes:
       label: Additional context
-      description: Anything else useful — links, screenshots, related issues.
     validations:
       required: false
 
@@ -49,5 +48,5 @@ body:
     attributes:
       label: Checklist
       options:
-        - label: I have linked to or identified the specific location in the docs
+        - label: I have identified the specific location in the docs
         - label: I have described what the correct content should be

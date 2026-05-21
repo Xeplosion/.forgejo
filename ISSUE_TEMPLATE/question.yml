@@ -1,6 +1,6 @@
 name: Question / Discussion
 about: Ask a question or start a discussion — no code change intended
-labels: ["type:question"]
+labels: ["Kind/Question", "Status/Needs Triage"]
 body:
   - type: markdown
     attributes:

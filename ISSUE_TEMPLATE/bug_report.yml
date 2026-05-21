@@ -1,11 +1,11 @@
 name: Bug Report
 about: Something is broken or behaving unexpectedly
-labels: ["type:bug", "status:needs-triage"]
+labels: ["Kind/Bug", "Status/Needs Triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting a bug. Please fill out as much as you can — the more detail, the faster it gets fixed.
+        Thanks for reporting a bug. The more detail you provide, the faster it gets fixed.
 
   - type: textarea
     id: description

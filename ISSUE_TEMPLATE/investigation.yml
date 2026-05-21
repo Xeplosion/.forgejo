@@ -1,12 +1,12 @@
 name: Investigation / Spike
 about: Research a question or approach — output is findings, not necessarily a PR
-labels: ["type:investigation", "status:needs-triage"]
+labels: ["Kind/Investigation", "Status/Needs Triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        A spike is time-boxed research. Define the question upfront, do the research, post findings as a comment, then close.
-        If the findings lead to concrete work, open a new issue to track it.
+        A spike is time-boxed research. Define the question upfront, do the research, post findings
+        as a comment, then close. If the findings lead to concrete work, open a new issue to track it.
 
   - type: textarea
     id: question
@@ -29,7 +29,6 @@ body:
     id: scope
     attributes:
       label: Scope and time box
-      description: What's in scope? How much time should be spent before reporting back?
       placeholder: |
         In scope: ...
         Out of scope: ...
@@ -41,7 +40,6 @@ body:
     id: done
     attributes:
       label: Definition of done
-      description: What does a completed investigation look like?
       placeholder: A comment summarising findings, tradeoffs, and a recommendation.
     validations:
       required: false

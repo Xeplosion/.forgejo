@@ -4,17 +4,32 @@
 
 healthcheck:
   enabled: true
-  grace_period: 15        # seconds to wait after restart before first check
-  interval: 60            # seconds between scheduled healthchecks
-  retries: 3              # number of attempts before marking as failed
-  endpoint: ""            # HTTP URL to check (leave empty for non-HTTP services)
+  grace_period: 15          # seconds to wait after restart before first check
+  retries: 3                # number of attempts before marking as failed
+  endpoint: ""              # HTTP URL to check for production (leave empty for non-HTTP services)
+  test_endpoint: ""         # HTTP URL to check for test environment (only used if deploy.test.enabled: true)
+
+  # NOTE: interval is a reference value only — it cannot be read dynamically by Forgejo Actions.
+  # When setting up a repo, manually mirror this value into the cron expression in
+  # .forgejo/workflows/healthcheck.yml (e.g. 60 minutes = "0 * * * *").
+  interval: 60              # intended minutes between scheduled healthchecks
 
 ci:
-  format_check: true      # run code formatter check
-  tests: true             # run test suite if present
-  validate: true          # run scripts/validate.sh
+  format_check: true        # run code formatter check
+  tests: true               # run test suite if present
+  validate: true            # run scripts/validate.sh
+
+deploy:
+  target: ""                # vps or hub
+  test:
+    enabled: false          # set to true when a test environment is configured
+    target: ""              # vps or hub
+
+rollback:
+  auto_on_failure: true     # automatically rollback production deploys on healthcheck failure
+  auto_on_failure_test: false  # auto-rollback test deploys on healthcheck failure
 
 notify:
-  zulip: false            # enable Zulip notifications on failure
-  stream: "DevOps"        # Zulip stream to notify
-  topic: ""               # leave empty to default to the repo name
+  zulip: false              # enable Zulip notifications on failure
+  stream: "DevOps"          # Zulip stream to notify
+  topic: ""                 # leave empty to default to the repo name

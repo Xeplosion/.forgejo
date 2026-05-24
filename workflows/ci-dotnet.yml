@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read xegames.config.yml
+        id: config
+        run: |
+          FORMAT=$(yq '.ci.format_check' xegames.config.yml)
+          echo "format=$FORMAT" >> $GITHUB_OUTPUT
+
+      - name: Setup .NET
+        if: steps.config.outputs.format == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.x'
+
+      - name: Restore dependencies
+        if: steps.config.outputs.format == 'true'
+        run: dotnet restore
+
+      - name: Check formatting
+        if: steps.config.outputs.format == 'true'
+        run: dotnet format --verify-no-changes
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read xegames.config.yml
+        id: config
+        run: |
+          TESTS=$(yq '.ci.tests' xegames.config.yml)
+          echo "tests=$TESTS" >> $GITHUB_OUTPUT
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.x'
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore --configuration Release
+
+      - name: Run tests
+        if: steps.config.outputs.tests == 'true'
+        run: dotnet test --no-build --configuration Release --logger "trx;LogFileName=results.trx"

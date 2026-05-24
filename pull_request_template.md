@@ -19,3 +19,7 @@ Closes #
 - [ ] Docs updated if behaviour changed
 - [ ] No unrelated changes included
 - [ ] PR is focused on one thing
+
+## Release notes
+
+<!-- One-line summary for the changelog, or "none" if this shouldn't appear in release notes -->

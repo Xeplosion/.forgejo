@@ -1,0 +1,34 @@
+# Build output
+bin/
+obj/
+out/
+dist/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Rider
+.idea/
+
+# dotnet
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# MonoGame content pipeline
+*.mgcb.bak
+Content/bin/
+Content/obj/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

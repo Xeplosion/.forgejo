@@ -1,0 +1,32 @@
+# xegames.config.yml
+# XeplosionGames standard repository configuration.
+# Read by CI and deploy workflows to control behaviour per repo.
+
+healthcheck:
+  enabled: false            # no server deployment for .NET repos
+  grace_period: 15
+  retries: 3
+  endpoint: ""
+  test_endpoint: ""
+  # NOTE: interval is a reference value only — mirror into healthcheck.yml cron manually
+  interval: 60
+
+ci:
+  format_check: true        # dotnet format enforced
+  tests: true               # MSTest via dotnet test
+  validate: false           # no validate.sh for .NET repos
+
+deploy:
+  target: ""
+  test:
+    enabled: false
+    target: ""
+
+rollback:
+  auto_on_failure: true
+  auto_on_failure_test: false
+
+notify:
+  zulip: false
+  stream: "DevOps"
+  topic: ""

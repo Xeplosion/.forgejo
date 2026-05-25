@@ -4,11 +4,11 @@ Conventions, standards, and canonical workflow templates for XeplosionGames.
 
 This repository is the single source of truth for how all XeplosionGames repos
 are structured, labeled, and automated. It is referenced by the org profile and
-copied into template repos for distribution.
+distributed to template repos automatically via the branch sync system.
 
 > **Note:** Forgejo does not support org-level template inheritance — files in
-> this repo do not automatically apply to other repos. Copy relevant files from
-> here into each template repo, which are then used to create new project repos.
+> this repo do not automatically apply to other repos. They are distributed via
+> the branch sync system described below.
 
 ---
 
@@ -16,14 +16,80 @@ copied into template repos for distribution.
 
 ```txt
 .forgejo/
-├── ISSUE_TEMPLATE/          Issue form templates (copied into every repo)
-├── scripts/                 Canonical script stubs (copied into template repos)
-├── workflows/               Canonical workflow templates (copied into template repos)
+├── .forgejo/
+│   └── workflows/           Workflows that run on this repo itself
+│       ├── sync-shared.yml  Syncs shared files to template branches on master push
+│       └── sync-mirrors.yml Triggers mirror push to template repos
+├── ISSUE_TEMPLATE/          Issue form templates (distributed to all template branches)
+├── scripts/                 Canonical script stubs (distributed to template branches)
+├── workflows/               Canonical workflow templates (distributed to template branches)
 ├── labels.yml               Org-wide label definitions
+├── sync-config.yml          Defines which files belong in which template branches
 ├── xegames.config.yml       Standard per-repo configuration reference
 ├── pull_request_template.md Default PR description template
 └── README.md                This file
 ```
+
+### Template branches
+
+Each template repo has a corresponding branch in this repo. Changes to shared
+files on `master` are automatically synced to the relevant template branches
+by `sync-shared.yml`. Each template branch is then mirrored to its corresponding
+template repo via a Forgejo push mirror.
+
+| Branch | Mirrors to |
+| --- | --- |
+| `template-script` | `XeplosionGames/template-script` |
+| `template-dotnet` | `XeplosionGames/template-dotnet` |
+| `template-node` | `XeplosionGames/template-node` |
+| `template-python` | `XeplosionGames/template-python` |
+| `template-php` | `XeplosionGames/template-php` |
+
+---
+
+## Sync System
+
+### How it works
+
+```txt
+Push to master (shared file changed)
+        ↓
+sync-shared.yml reads sync-config.yml
+        ↓
+Copies changed files to relevant template/* branches
+        ↓
+Forgejo push mirror syncs template/* branch → template repo
+        ↓
+promote.yml in template repo triggers on mirror push
+        ↓
+Force pushes template branch to main
+```
+
+### sync-config.yml
+
+`sync-config.yml` at the repo root defines which files belong in which template
+branches. When a file on `master` changes, `sync-shared.yml` reads this mapping
+to determine which template branches need updating. To add a new shared file,
+add an entry to `sync-config.yml` — no workflow changes needed.
+
+### Push mirrors
+
+Push mirrors are configured in **Settings → Mirror Settings** on this repo.
+One mirror exists per template repo, with a branch filter set to the
+corresponding template branch name. Authentication uses the `SYNC_TOKEN` secret.
+
+To add a new template repo:
+1. Create the template branch in this repo
+2. Add the branch mapping to the table above
+3. Add the file mappings to `sync-config.yml`
+4. Add a push mirror in Settings → Mirror Settings
+5. Add `promote.yml` to the new template repo
+
+### Secrets required
+
+| Secret | Scope | Description |
+| --- | --- | --- |
+| `SYNC_TOKEN` | Org | Forgejo personal access token with repo write permissions. Used by `sync-shared.yml` to push to template branches and by push mirrors to authenticate against template repos. Generate at Settings → Applications → Access Tokens with Repository read/write permission. |
 
 ---
 
@@ -77,8 +143,8 @@ These get a dedicated `💥 Breaking Changes` section in release notes.
 
 ## CI/CD Workflows
 
-All workflows live in `.forgejo/workflows/` and are copied into repos as needed.
-Each repo includes only the workflows relevant to its stack.
+All workflows live in `workflows/` and are distributed to template repos via the
+sync system. Each repo includes only the workflows relevant to its stack.
 
 ### Workflow Overview
 
@@ -144,7 +210,8 @@ are attached to the release automatically.
 
 ## Scripts
 
-All script stubs live in `scripts/`. Copy relevant ones into new repos and implement them.
+All script stubs live in `scripts/` and are distributed to template repos via the
+sync system.
 
 | Script | Called by | Purpose |
 | --- | --- | --- |
@@ -187,6 +254,7 @@ Do not set them per-repo unless you need to override the org value.
 | `HUB_HOST` | Hub server address (via WireGuard) |
 | `ZULIP_BOT_EMAIL` | Zulip bot email for notifications |
 | `ZULIP_BOT_KEY` | Zulip bot API key |
+| `SYNC_TOKEN` | Forgejo personal access token for template branch sync and push mirrors |
 
 These secrets must be set per-repo:
 
@@ -323,6 +391,7 @@ Assigned during triage.
 | `labels.yml` | Label definitions |
 | `pull_request_template.md` | Default PR description template |
 | `xegames.config.yml` | Standard repo configuration reference |
+| `sync-config.yml` | Shared file distribution mapping for sync system |
 | `ISSUE_TEMPLATE/bug_report.yml` | Bug report form |
 | `ISSUE_TEMPLATE/feature_request.yml` | Feature request form |
 | `ISSUE_TEMPLATE/question.yml` | Question / discussion form |
@@ -345,3 +414,5 @@ Assigned during triage.
 | `workflows/rollback.yml` | Manual and automatic rollback workflow |
 | `workflows/healthcheck.yml` | Scheduled healthcheck workflow |
 | `workflows/release.yml` | Release notes and artifact publishing workflow |
+| `.forgejo/workflows/sync-shared.yml` | Syncs shared files to template branches |
+| `.forgejo/workflows/sync-mirrors.yml` | Triggers push mirrors to template repos |

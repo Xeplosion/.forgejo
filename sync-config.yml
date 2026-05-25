@@ -29,14 +29,6 @@ shared:
       - template-python
       - template-php
 
-  - path: scripts/build.sh
-    branches:
-      - template-script
-      - template-dotnet
-      - template-node
-      - template-python
-      - template-php
-
   - path: scripts/healthcheck.sh
     branches:
       - template-script
@@ -54,14 +46,6 @@ shared:
   - path: scripts/service-stop.sh
     branches:
       - template-script
-      - template-node
-      - template-python
-      - template-php
-
-  - path: scripts/validate.sh
-    branches:
-      - template-script
-      - template-dotnet
       - template-node
       - template-python
       - template-php

@@ -2,18 +2,22 @@
 # build.sh
 # Called by release.yml to produce build artifacts for the release.
 # Output files should be placed in the ./dist directory.
-# The release workflow will attach everything in ./dist to the Forgejo release.
 #
-# Examples (Godot):
-#   godot --headless --export-release "Windows Desktop" ./dist/MyGame.exe
-#   godot --headless --export-release "Linux/X11" ./dist/MyGame.x86_64
-#
-# Examples (.NET):
-#   dotnet publish -c Release -o ./dist
-#
-# Examples (Node):
+# Examples (TypeScript compile):
+#   npm ci
 #   npm run build
-#   cp -r ./build ./dist
+#
+# Examples (bundled frontend with Vite):
+#   npm ci
+#   npm run build
+#   cp -r ./dist ./dist
+#
+# Examples (static site):
+#   npm ci
+#   npm run build
+#   cp -r ./out ./dist
+
+set -euo pipefail
 
 mkdir -p dist
 echo "build.sh is not configured yet — please implement this script."

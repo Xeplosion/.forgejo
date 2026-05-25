@@ -1,0 +1,19 @@
+{
+  "name": "project-name",
+  "version": "0.1.0",
+  "description": "",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "test": "node --experimental-vm-modules node_modules/.bin/jest",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "validate": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "prettier": "^3.0.0",
+    "@types/node": "^20.0.0"
+  }
+}

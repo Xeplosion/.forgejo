@@ -1,16 +1,17 @@
 #!/bin/bash
 # validate.sh
-# Called by ci.yml to verify configuration or syntax before a deploy.
-# Replace the example below with commands appropriate for this service.
+# Called by ci-node.yml to verify the project before build.
+# Runs TypeScript type checking without emitting files.
 #
-# Examples (nginx):
-#   nginx -t -c ./etc/nginx/nginx.conf
-#
-# Examples (docker compose):
-#   docker compose config --quiet
-#
-# Examples (yaml lint):
-#   yamllint .
+# Extend with additional checks as needed:
+#   npx tsc --noEmit          TypeScript type check
+#   npm audit                 Check for vulnerable dependencies
+#   npx depcheck              Check for unused dependencies
 
-echo "validate.sh is not configured yet — please implement this script."
-exit 1
+set -euo pipefail
+
+echo "Running TypeScript type check..."
+npx tsc --noEmit
+
+echo "Checking for vulnerable dependencies..."
+npm audit --audit-level=high

@@ -213,13 +213,17 @@ are attached to the release automatically.
 All script stubs live in `scripts/` and are distributed to template repos via the
 sync system.
 
-| Script | Called by | Purpose |
-| --- | --- | --- |
-| `service-start.sh` | `deploy-production.yml`, `deploy-test.yml`, `rollback.yml` | Start or restart the service |
-| `service-stop.sh` | Manual / future workflows | Graceful shutdown before maintenance |
-| `validate.sh` | `ci-script.yml` | Verify config or syntax before deploy |
-| `healthcheck.sh` | All deploy workflows, `healthcheck.yml` | Confirm service is healthy |
-| `build.sh` | `release.yml` | Produce build artifacts into `dist/` |
+| Script | Called by | Synced | Purpose |
+| --- | --- | --- | --- |
+| `service-start.sh` | `deploy-production.yml`, `deploy-test.yml`, `rollback.yml` | ✅ | Start or restart the service |
+| `service-stop.sh` | Manual / future workflows | ✅ | Graceful shutdown before maintenance |
+| `healthcheck.sh` | All deploy workflows, `healthcheck.yml` | ✅ | Confirm service is healthy |
+| `validate.sh` | Stack CI workflows | ❌ | Verify config or syntax — stack-specific, edit on template branch directly |
+| `build.sh` | `release.yml` | ❌ | Produce build artifacts — stack-specific, edit on template branch directly |
+
+> `validate.sh` and `build.sh` in `scripts/` are generic reference stubs only.
+> Stack-specific versions live on each template branch and are never overwritten
+> by the sync system. Do not add them to `sync-config.yml`.
 
 Scripts communicate with workflows via environment variables:
 

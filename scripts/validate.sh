@@ -1,16 +1,16 @@
 #!/bin/bash
 # validate.sh
-# Called by ci.yml to verify configuration or syntax before a deploy.
-# Replace the example below with commands appropriate for this service.
+# Called by ci-php.yml to verify the project before deploy.
 #
-# Examples (nginx):
-#   nginx -t -c ./etc/nginx/nginx.conf
-#
-# Examples (docker compose):
-#   docker compose config --quiet
-#
-# Examples (yaml lint):
-#   yamllint .
+# Extend with additional checks as needed.
 
-echo "validate.sh is not configured yet — please implement this script."
-exit 1
+set -euo pipefail
+
+echo "Installing dependencies..."
+composer install --no-interaction --prefer-dist
+
+echo "Running PHP syntax check..."
+find src public -name "*.php" -exec php -l {} \;
+
+echo "Checking for vulnerable dependencies..."
+composer audit

@@ -13,11 +13,14 @@ jobs:
         with:
           fetch-depth: 2    # need previous commit to detect changed files
 
+      - name: Debug run user
+        run: whoami && ls -la /usr/local/bin
+
       - name: Install yq
         run: |
-          sudo wget -qO /usr/local/bin/yq \
+          wget -qO /usr/local/bin/yq \
             https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
-          sudo chmod +x /usr/local/bin/yq
+          chmod +x /usr/local/bin/yq
 
       - name: Get changed files
         id: changed

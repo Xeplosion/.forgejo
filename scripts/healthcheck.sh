@@ -8,7 +8,7 @@
 # For non-HTTP services: replace the curl block with a relevant check,
 # for example: systemctl is-active --quiet myapp
 
-GRACE_PERIOD=${GRACE_PERIOD:-15} # Debug comment - remove later!
+GRACE_PERIOD=${GRACE_PERIOD:-15}
 RETRIES=${RETRIES:-3}
 ENDPOINT=${ENDPOINT:-""}
 

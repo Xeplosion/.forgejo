@@ -1,4 +1,4 @@
-name: Bug Report # Debug comment.... remove later!
+name: Bug Report
 about: Something is broken or behaving unexpectedly
 labels: ["Kind/Bug", "Status/Needs Triage"]
 body:

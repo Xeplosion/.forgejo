@@ -1,16 +1,21 @@
 #!/bin/bash
 # validate.sh
-# Called by ci.yml to verify configuration or syntax before a deploy.
-# Replace the example below with commands appropriate for this service.
+# Called by ci-python.yml to verify the project before deploy.
 #
-# Examples (nginx):
-#   nginx -t -c ./etc/nginx/nginx.conf
-#
-# Examples (docker compose):
-#   docker compose config --quiet
-#
-# Examples (yaml lint):
-#   yamllint .
+# Extend with additional checks as needed.
 
-echo "validate.sh is not configured yet — please implement this script."
-exit 1
+set -euo pipefail
+
+echo "Installing dependencies..."
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+
+echo "Running ruff format check..."
+ruff format --check .
+
+echo "Running ruff lint check..."
+ruff check .
+
+echo "Running type check..."
+# Uncomment when mypy is added to dev dependencies:
+# mypy src/

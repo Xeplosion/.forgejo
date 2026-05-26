@@ -1,12 +1,18 @@
 #!/bin/bash
 # service-stop.sh
-# Called when a graceful shutdown is needed before maintenance or migration.
-# Replace the example below with the command(s) that stop your service.
+# Called before maintenance or migration.
 #
-# Examples:
-#   sudo systemctl stop nginx
-#   sudo systemctl stop myapp
-#   docker compose down
+# Update SERVICE_NAME for your service.
 
-echo "service-stop.sh is not configured yet — please implement this script."
-exit 1
+set -euo pipefail
+
+SERVICE_NAME=""           # systemd service name e.g. discord-bot
+
+if [ -z "$SERVICE_NAME" ]; then
+  echo "SERVICE_NAME is not set — please configure service-stop.sh."
+  exit 1
+fi
+
+echo "Stopping $SERVICE_NAME..."
+sudo systemctl stop "$SERVICE_NAME"
+echo "$SERVICE_NAME stopped."

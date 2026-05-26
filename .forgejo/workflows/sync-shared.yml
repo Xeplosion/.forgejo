@@ -3,7 +3,7 @@ name: Sync Shared Files to Template Branches
 on:
   push:
     branches:
-      - master
+      - main
 
 jobs:
   sync:
@@ -74,20 +74,20 @@ jobs:
                 git fetch origin "$branch" || git checkout -b "$branch"
                 git checkout "$branch"
 
-                # Copy the file(s) from master
-                git checkout master -- "$PATH_ENTRY"
+                # Copy the file(s) from main
+                git checkout main -- "$PATH_ENTRY"
 
                 # Commit and push if there are changes
                 if git diff --staged --quiet; then
                   echo "No changes for $PATH_ENTRY on $branch — skipping."
                 else
-                  git commit -m "chore: sync $PATH_ENTRY from master."
+                  git commit -m "chore: sync $PATH_ENTRY from main."
                   git push origin "$branch"
                   echo "Pushed $PATH_ENTRY to $branch."
                 fi
 
-                # Return to master for next iteration
-                git checkout master
+                # Return to main for next iteration
+                git checkout main
 
               done <<< "$BRANCHES"
             fi

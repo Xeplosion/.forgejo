@@ -8,6 +8,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Trigger sync-shared workflow with full sync flag
+        env:
+          GITHUB_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
           curl -s -f -X POST \
             -H "Authorization: token ${{ secrets.SYNC_TOKEN }}" \
@@ -25,7 +27,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          token: ${{ secrets.SYNC_TOKEN }}
 
       - name: Configure git
         run: |
@@ -33,6 +34,8 @@ jobs:
           git config user.email "ci@xegames.online"
 
       - name: Push all template branches to their repos
+        env:
+          GITHUB_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
           git fetch --all
 

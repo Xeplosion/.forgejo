@@ -1,4 +1,4 @@
-name: Sync Shared Files to Template Branches
+aname: Sync Shared Files to Template Branches
 
 on:
   push:
@@ -53,15 +53,11 @@ jobs:
         run: |
           CHANGED_FILES="${{ steps.changed.outputs.files }}"
           ENTRY_COUNT=$(yq '.shared | length' sync-config.yml)
+          FAILED=false
 
           for i in $(seq 0 $((ENTRY_COUNT - 1))); do
             SYNC_PATH=$(yq ".shared[$i].path" sync-config.yml)
             BRANCHES=$(yq ".shared[$i].branches[]" sync-config.yml)
-
-            # Read dest — fall back to SYNC_PATH if not set.
-            # This allows sync-config.yml to explicitly define where a file
-            # lands on the template branch, e.g. workflows/ → .forgejo/workflows/
-            # ISSUE_TEMPLATE/ stays at root so Forgejo can find it.
             RAW_DEST=$(yq ".shared[$i].dest // \"$SYNC_PATH\"" sync-config.yml)
 
             MATCHED=false
@@ -88,6 +84,12 @@ jobs:
               while IFS= read -r branch; do
                 echo "Syncing $SYNC_PATH to $branch (destination: $CLEAN_DEST)..."
 
+                # Trap ensures we always return to main even if something
+                # errors mid-loop, preventing the next iteration from running
+                # on the wrong branch.
+                ORIGINAL_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+                trap 'git checkout "$ORIGINAL_BRANCH" 2>/dev/null || git checkout main' EXIT
+
                 git fetch origin "$branch" 2>/dev/null || true
                 if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
                   git checkout -B "$branch" "origin/$branch"
@@ -97,7 +99,6 @@ jobs:
 
                 if [[ "$SYNC_PATH" == */ ]]; then
                   while IFS= read -r entry; do
-                    # Replace the source directory prefix with the dest prefix
                     REL="${entry#$CLEAN_PATH/}"
                     ENTRY_DEST="$CLEAN_DEST/$REL"
                     mkdir -p "$(dirname "$ENTRY_DEST")"
@@ -114,12 +115,23 @@ jobs:
                   echo "No changes for $SYNC_PATH on $branch — skipping."
                 else
                   git commit -m "chore: sync $CLEAN_PATH from main."
-                  git push origin "$branch"
-                  echo "Pushed $SYNC_PATH to $branch."
+                  if ! git push origin "$branch"; then
+                    echo "::error::Failed to push $SYNC_PATH to $branch"
+                    FAILED=true
+                  else
+                    echo "Pushed $SYNC_PATH to $branch."
+                  fi
                 fi
 
+                # Return to main and clear the trap for the next iteration
                 git checkout main
+                trap - EXIT
 
               done <<< "$BRANCHES"
             fi
           done
+
+          if [ "$FAILED" = true ]; then
+            echo "One or more syncs failed — see above for details."
+            exit 1
+          fi

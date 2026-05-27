@@ -17,7 +17,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && 1 || 2 }}
+          # fetch-depth 2 gives us HEAD and HEAD~1 for diffing on push.
+          # workflow_dispatch doesn't need history — we collect paths from
+          # sync-config.yml directly — but git show main:<path> still needs
+          # the main tree to be fully available. fetch-depth 0 ensures that
+          # for both cases without any conditional logic.
+          fetch-depth: 0
 
       - name: Install yq
         run: |
@@ -32,6 +37,9 @@ jobs:
         run: |
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             echo "Full sync requested — marking all configured paths as changed."
+            # Use paths from sync-config.yml directly — no diff needed.
+            # Trailing slashes are preserved so directory matching works correctly
+            # in the sync loop below.
             CHANGED=$(yq '.shared[].path' sync-config.yml)
           else
             CHANGED=$(git diff --name-only HEAD~1 HEAD)

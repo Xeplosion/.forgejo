@@ -4,12 +4,21 @@ on:
   push:
     branches:
       - main
-  workflow_dispatch:
-    inputs:
-      full_sync:
-        description: 'Sync all files in sync-config.yml regardless of what changed'
-        required: false
-        default: 'true'
+    paths:
+      # Only run when files that are actually synced change.
+      # This avoids unnecessary runs on README, labels.yml, etc.
+      - 'ISSUE_TEMPLATE/**'
+      - 'pull_request_template.md'
+      - 'scripts/service-start.sh'
+      - 'scripts/service-stop.sh'
+      - 'scripts/healthcheck.sh'
+      - 'workflows/deploy-production.yml'
+      - 'workflows/deploy-test.yml'
+      - 'workflows/rollback.yml'
+      - 'workflows/healthcheck.yml'
+      - 'workflows/release.yml'
+      - 'workflows/promote.yml'
+      - 'sync-config.yml'
 
 jobs:
   sync:
@@ -17,12 +26,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # fetch-depth 2 gives us HEAD and HEAD~1 for diffing on push.
-          # workflow_dispatch doesn't need history — we collect paths from
-          # sync-config.yml directly — but git show main:<path> still needs
-          # the main tree to be fully available. fetch-depth 0 ensures that
-          # for both cases without any conditional logic.
           fetch-depth: 0
+          # Use SYNC_TOKEN so that pushes to template branches trigger
+          # sync-templates.yml. Pushes made with FORGEJO_TOKEN do not
+          # trigger further workflows.
+          token: ${{ secrets.SYNC_TOKEN }}
 
       - name: Install yq
         run: |
@@ -35,15 +43,7 @@ jobs:
       - name: Get changed files
         id: changed
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "Full sync requested — marking all configured paths as changed."
-            # Use paths from sync-config.yml directly — no diff needed.
-            # Trailing slashes are preserved so directory matching works correctly
-            # in the sync loop below.
-            CHANGED=$(yq '.shared[].path' sync-config.yml)
-          else
-            CHANGED=$(git diff --name-only HEAD~1 HEAD)
-          fi
+          CHANGED=$(git diff --name-only HEAD~1 HEAD)
           echo "Changed files:"
           echo "$CHANGED"
           echo "files<<EOF" >> $GITHUB_OUTPUT
@@ -54,10 +54,9 @@ jobs:
         run: |
           git config user.name "XE Games CI"
           git config user.email "ci@xegames.online"
+          git remote set-url origin https://x-token:${{ secrets.SYNC_TOKEN }}@git.xegames.online/XeplosionGames/.forgejo.git
 
       - name: Sync changed files to template branches
-        env:
-          GITHUB_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
           CHANGED_FILES="${{ steps.changed.outputs.files }}"
           ENTRY_COUNT=$(yq '.shared | length' sync-config.yml)

@@ -27,10 +27,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          # Use SYNC_TOKEN so that pushes to template branches trigger
-          # sync-templates.yml. Pushes made with FORGEJO_TOKEN do not
-          # trigger further workflows.
-          token: ${{ secrets.SYNC_TOKEN }}
 
       - name: Install yq
         run: |

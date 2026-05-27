@@ -13,7 +13,6 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.ref }}
-          token: ${{ secrets.SYNC_TOKEN }}
 
       - name: Derive template repo name from branch name
         id: repo

@@ -7,7 +7,7 @@ jobs:
   trigger-shared-sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger sync-shared workflow with full sync flag
+      - name: Trigger sync-shared-manual workflow
         env:
           GITHUB_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
@@ -15,10 +15,10 @@ jobs:
             -H "Authorization: token ${{ secrets.SYNC_TOKEN }}" \
             -H "Accept: application/json" \
             -H "Content-Type: application/json" \
-            "https://git.xegames.online/api/v1/repos/XeplosionGames/.forgejo/actions/workflows/sync-shared.yml/dispatches" \
+            "https://git.xegames.online/api/v1/repos/XeplosionGames/.forgejo/actions/workflows/sync-shared-manual.yml/dispatches" \
             -d '{"ref": "main", "inputs": {"full_sync": "true"}}' \
-            && echo "sync-shared.yml dispatched ✅" \
-            || { echo "::error::Failed to dispatch sync-shared.yml"; exit 1; }
+            && echo "sync-shared-manual.yml dispatched ✅" \
+            || { echo "::error::Failed to dispatch sync-shared-manual.yml"; exit 1; }
 
   trigger-template-sync:
     runs-on: ubuntu-latest

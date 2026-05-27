@@ -1,0 +1,149 @@
+name: Sync Shared Files to Template Branches (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      full_sync:
+        description: 'Sync all files in sync-config.yml regardless of what changed'
+        required: false
+        default: 'true'
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install yq
+        run: |
+          mkdir -p ~/bin
+          wget -qO ~/bin/yq \
+            https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
+          chmod +x ~/bin/yq
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: Get changed files
+        id: changed
+        run: |
+          # Manual trigger always does a full sync regardless of input value —
+          # collect every path listed in sync-config.yml and treat them all
+          # as changed so the sync loop processes every entry.
+          echo "Full sync requested — marking all configured paths as changed."
+          CHANGED=$(yq '.shared[].path' sync-config.yml)
+          echo "Changed files:"
+          echo "$CHANGED"
+          echo "files<<EOF" >> $GITHUB_OUTPUT
+          echo "$CHANGED" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Configure git
+        run: |
+          git config user.name "XE Games CI"
+          git config user.email "ci@xegames.online"
+
+      - name: Sync changed files to template branches
+        env:
+          GITHUB_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          CHANGED_FILES="${{ steps.changed.outputs.files }}"
+          ENTRY_COUNT=$(yq '.shared | length' sync-config.yml)
+          FAILED=false
+          SYNCED_SUMMARY=""
+          SKIPPED_SUMMARY=""
+
+          for i in $(seq 0 $((ENTRY_COUNT - 1))); do
+            SYNC_PATH=$(yq ".shared[$i].path" sync-config.yml)
+            BRANCHES=$(yq ".shared[$i].branches[]" sync-config.yml)
+            RAW_DEST=$(yq ".shared[$i].dest // \"$SYNC_PATH\"" sync-config.yml)
+
+            MATCHED=false
+            while IFS= read -r changed_file; do
+              if [[ "$SYNC_PATH" == */ ]]; then
+                if [[ "$changed_file" == ${SYNC_PATH}* ]]; then
+                  MATCHED=true
+                  break
+                fi
+              else
+                if [[ "$changed_file" == "$SYNC_PATH" ]]; then
+                  MATCHED=true
+                  break
+                fi
+              fi
+            done <<< "$CHANGED_FILES"
+
+            if [ "$MATCHED" = true ]; then
+              echo "Match found for $SYNC_PATH — syncing to branches..."
+
+              CLEAN_PATH="${SYNC_PATH%/}"
+              CLEAN_DEST="${RAW_DEST%/}"
+
+              while IFS= read -r branch; do
+                echo "Syncing $SYNC_PATH to $branch (destination: $CLEAN_DEST)..."
+
+                ORIGINAL_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+                trap 'git checkout "$ORIGINAL_BRANCH" 2>/dev/null || git checkout main' EXIT
+
+                git fetch origin "$branch" 2>/dev/null || true
+                if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+                  git checkout -B "$branch" "origin/$branch"
+                else
+                  git checkout -b "$branch"
+                fi
+
+                if [[ "$SYNC_PATH" == */ ]]; then
+                  while IFS= read -r entry; do
+                    REL="${entry#$CLEAN_PATH/}"
+                    ENTRY_DEST="$CLEAN_DEST/$REL"
+                    mkdir -p "$(dirname "$ENTRY_DEST")"
+                    git show "main:$entry" > "$ENTRY_DEST"
+                    git add "$ENTRY_DEST"
+                  done < <(git ls-tree -r --name-only main "$CLEAN_PATH")
+                else
+                  mkdir -p "$(dirname "$CLEAN_DEST")"
+                  git show "main:$CLEAN_PATH" > "$CLEAN_DEST"
+                  git add "$CLEAN_DEST"
+                fi
+
+                if git diff --staged --quiet; then
+                  echo "No changes for $SYNC_PATH on $branch — skipping."
+                  SKIPPED_SUMMARY="$SKIPPED_SUMMARY\n  - $SYNC_PATH → $branch (no changes)"
+                else
+                  git commit -m "chore: sync $CLEAN_PATH from main."
+                  if ! git push origin "$branch"; then
+                    echo "::error::Failed to push $SYNC_PATH to $branch"
+                    FAILED=true
+                    SYNCED_SUMMARY="$SYNCED_SUMMARY\n  - $SYNC_PATH → $branch ❌ FAILED"
+                  else
+                    echo "Pushed $SYNC_PATH to $branch."
+                    SYNCED_SUMMARY="$SYNCED_SUMMARY\n  - $SYNC_PATH → $branch ✅"
+                  fi
+                fi
+
+                git checkout main
+                trap - EXIT
+
+              done <<< "$BRANCHES"
+            fi
+          done
+
+          echo ""
+          echo "========================================"
+          echo "Sync Summary"
+          echo "========================================"
+          if [ -n "$SYNCED_SUMMARY" ]; then
+            echo -e "Changes pushed:$SYNCED_SUMMARY"
+          fi
+          if [ -n "$SKIPPED_SUMMARY" ]; then
+            echo -e "Skipped (no changes):$SKIPPED_SUMMARY"
+          fi
+          if [ -z "$SYNCED_SUMMARY" ] && [ -z "$SKIPPED_SUMMARY" ]; then
+            echo "No matching paths found in changed files."
+          fi
+          echo "========================================"
+
+          if [ "$FAILED" = true ]; then
+            echo "One or more syncs failed — see above for details."
+            exit 1
+          fi

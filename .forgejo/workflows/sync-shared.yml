@@ -1,4 +1,4 @@
-aname: Sync Shared Files to Template Branches
+name: Sync Shared Files to Template Branches
 
 on:
   push:
@@ -54,6 +54,8 @@ jobs:
           CHANGED_FILES="${{ steps.changed.outputs.files }}"
           ENTRY_COUNT=$(yq '.shared | length' sync-config.yml)
           FAILED=false
+          SYNCED_SUMMARY=""
+          SKIPPED_SUMMARY=""
 
           for i in $(seq 0 $((ENTRY_COUNT - 1))); do
             SYNC_PATH=$(yq ".shared[$i].path" sync-config.yml)
@@ -84,9 +86,6 @@ jobs:
               while IFS= read -r branch; do
                 echo "Syncing $SYNC_PATH to $branch (destination: $CLEAN_DEST)..."
 
-                # Trap ensures we always return to main even if something
-                # errors mid-loop, preventing the next iteration from running
-                # on the wrong branch.
                 ORIGINAL_BRANCH=$(git rev-parse --abbrev-ref HEAD)
                 trap 'git checkout "$ORIGINAL_BRANCH" 2>/dev/null || git checkout main' EXIT
 
@@ -113,23 +112,40 @@ jobs:
 
                 if git diff --staged --quiet; then
                   echo "No changes for $SYNC_PATH on $branch — skipping."
+                  SKIPPED_SUMMARY="$SKIPPED_SUMMARY\n  - $SYNC_PATH → $branch (no changes)"
                 else
                   git commit -m "chore: sync $CLEAN_PATH from main."
                   if ! git push origin "$branch"; then
                     echo "::error::Failed to push $SYNC_PATH to $branch"
                     FAILED=true
+                    SYNCED_SUMMARY="$SYNCED_SUMMARY\n  - $SYNC_PATH → $branch ❌ FAILED"
                   else
                     echo "Pushed $SYNC_PATH to $branch."
+                    SYNCED_SUMMARY="$SYNCED_SUMMARY\n  - $SYNC_PATH → $branch ✅"
                   fi
                 fi
 
-                # Return to main and clear the trap for the next iteration
                 git checkout main
                 trap - EXIT
 
               done <<< "$BRANCHES"
             fi
           done
+
+          echo ""
+          echo "========================================"
+          echo "Sync Summary"
+          echo "========================================"
+          if [ -n "$SYNCED_SUMMARY" ]; then
+            echo -e "Changes pushed:$SYNCED_SUMMARY"
+          fi
+          if [ -n "$SKIPPED_SUMMARY" ]; then
+            echo -e "Skipped (no changes):$SKIPPED_SUMMARY"
+          fi
+          if [ -z "$SYNCED_SUMMARY" ] && [ -z "$SKIPPED_SUMMARY" ]; then
+            echo "No matching paths found in changed files."
+          fi
+          echo "========================================"
 
           if [ "$FAILED" = true ]; then
             echo "One or more syncs failed — see above for details."

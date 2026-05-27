@@ -4,12 +4,6 @@ on:
   push:
     branches:
       - 'template-*'
-  workflow_dispatch:
-    inputs:
-      branch:
-        description: "Template branch to sync (e.g. template-script) or 'all' for all branches"
-        required: true
-        default: 'all'
 
 jobs:
   sync:
@@ -24,59 +18,20 @@ jobs:
           git config user.name "XE Games CI"
           git config user.email "ci@xegames.online"
 
-      - name: Derive target branches
-        id: targets
-        run: |
-          git fetch --all
-
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            INPUT="${{ github.event.inputs.branch }}"
-            if [ "$INPUT" = "all" ]; then
-              BRANCHES=$(git branch -r | grep 'origin/template-' | sed 's|origin/||' | tr -d ' ')
-            else
-              BRANCHES="$INPUT"
-            fi
-          else
-            BRANCHES="${{ github.ref_name }}"
-          fi
-
-          echo "Target branches:"
-          echo "$BRANCHES"
-          echo "branches<<EOF" >> $GITHUB_OUTPUT
-          echo "$BRANCHES" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-
-      - name: Push template branches to template repos
+      - name: Push template branch to template repo main
         env:
           GITHUB_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
-          FAILED=false
-          SUMMARY=""
+          BRANCH="${{ github.ref_name }}"
+          REPO="XeplosionGames/$BRANCH"
 
-          while IFS= read -r branch; do
-            [ -z "$branch" ] && continue
-            REPO="XeplosionGames/$branch"
-            echo "Pushing $branch → $REPO main..."
+          echo "Pushing $BRANCH → $REPO main..."
 
-            if ! git push \
-              https://x-token:${{ secrets.SYNC_TOKEN }}@git.xegames.online/$REPO.git \
-              refs/remotes/origin/$branch:refs/heads/main --force; then
-              echo "::error::Failed to push $branch to $REPO main"
-              FAILED=true
-              SUMMARY="$SUMMARY\n  - $branch → $REPO ❌ FAILED"
-            else
-              SUMMARY="$SUMMARY\n  - $branch → $REPO ✅"
-            fi
-          done <<< "${{ steps.targets.outputs.branches }}"
-
-          echo ""
-          echo "========================================"
-          echo "Template Sync Summary"
-          echo "========================================"
-          echo -e "$SUMMARY"
-          echo "========================================"
-
-          if [ "$FAILED" = true ]; then
-            echo "One or more template syncs failed — see above for details."
+          if ! git push \
+            https://x-token:${{ secrets.SYNC_TOKEN }}@git.xegames.online/$REPO.git \
+            refs/heads/$BRANCH:refs/heads/main --force; then
+            echo "::error::Failed to push $BRANCH to $REPO main"
             exit 1
           fi
+
+          echo "Successfully pushed $BRANCH to $REPO main ✅"

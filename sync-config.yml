@@ -50,16 +50,12 @@ shared:
     branches:
       - template-script
       - template-node
-      - template-python
-      - template-php
 
   - path: scripts/service-stop.sh
     dest: scripts/service-stop.sh
     branches:
       - template-script
       - template-node
-      - template-python
-      - template-php
 
   - path: scripts/healthcheck.sh
     dest: scripts/healthcheck.sh

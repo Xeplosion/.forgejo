@@ -1,12 +1,24 @@
 # sync-config.yml
-# Defines which files/directories are shared across template branches.
+# Defines which files are shared across template branches.
 # When a file matching a path is changed on master, sync-shared.yml will
 # copy it to all branches listed under that path.
 # Paths ending in / are treated as directories — all files within are synced.
+#
+# DO NOT add the following to this file — they are branch-specific:
+#   - xegames.config.yml        (different defaults per stack)
+#   - scripts/validate.sh       (stack-specific implementation)
+#   - scripts/build.sh          (stack-specific build commands)
+#   - workflows/ci-*.yml        (stack-specific CI workflows)
+#   - workflows/promote.yml     (different branch trigger per template)
+#   - .editorconfig             (stack-specific)
+#   - .gitignore                (stack-specific)
+#   - README.md                 (stack-specific)
+#   - Any stack-specific files  (.prettierrc, tsconfig.json, pyproject.toml, etc.)
 
 shared:
   - path: ISSUE_TEMPLATE/
     branches:
+      - template-issues
       - template-script
       - template-dotnet
       - template-node
@@ -15,23 +27,9 @@ shared:
 
   - path: pull_request_template.md
     branches:
+      - template-issues
       - template-script
       - template-dotnet
-      - template-node
-      - template-python
-      - template-php
-
-  - path: xegames.config.yml
-    branches:
-      - template-script
-      - template-dotnet
-      - template-node
-      - template-python
-      - template-php
-
-  - path: scripts/healthcheck.sh
-    branches:
-      - template-script
       - template-node
       - template-python
       - template-php
@@ -44,6 +42,13 @@ shared:
       - template-php
 
   - path: scripts/service-stop.sh
+    branches:
+      - template-script
+      - template-node
+      - template-python
+      - template-php
+
+  - path: scripts/healthcheck.sh
     branches:
       - template-script
       - template-node
@@ -84,24 +89,4 @@ shared:
       - template-dotnet
       - template-node
       - template-python
-      - template-php
-
-  - path: workflows/ci-script.yml
-    branches:
-      - template-script
-
-  - path: workflows/ci-dotnet.yml
-    branches:
-      - template-dotnet
-
-  - path: workflows/ci-node.yml
-    branches:
-      - template-node
-
-  - path: workflows/ci-python.yml
-    branches:
-      - template-python
-
-  - path: workflows/ci-php.yml
-    branches:
       - template-php

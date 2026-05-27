@@ -4,6 +4,12 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      full_sync:
+        description: 'Sync all files in sync-config.yml regardless of what changed'
+        required: false
+        default: 'true'
 
 jobs:
   sync:
@@ -11,7 +17,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2    # need previous commit to detect changed files
+          # Full sync via workflow_dispatch doesn't need history; push-triggered
+          # runs need depth 2 to diff HEAD~1. Use 0 (full clone) only for dispatch
+          # so the diff path still works on normal pushes.
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && 1 || 2 }}
 
       - name: Install yq
         run: |
@@ -24,7 +33,14 @@ jobs:
       - name: Get changed files
         id: changed
         run: |
-          CHANGED=$(git diff --name-only HEAD~1 HEAD)
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            # Full sync: collect every path listed in sync-config.yml and treat
+            # them all as "changed" so the sync loop processes every entry.
+            echo "Full sync requested — marking all configured paths as changed."
+            CHANGED=$(yq '.shared[].path' sync-config.yml)
+          else
+            CHANGED=$(git diff --name-only HEAD~1 HEAD)
+          fi
           echo "Changed files:"
           echo "$CHANGED"
           echo "files<<EOF" >> $GITHUB_OUTPUT

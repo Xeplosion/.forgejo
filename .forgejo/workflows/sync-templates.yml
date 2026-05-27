@@ -1,0 +1,47 @@
+name: Sync Template Branch to Template Repo
+
+on:
+  push:
+    branches:
+      - 'template-*'
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.ref }}
+          token: ${{ secrets.SYNC_TOKEN }}
+
+      - name: Derive template repo name from branch name
+        id: repo
+        run: |
+          # Branch name IS the repo name by convention.
+          # e.g. template-script → XeplosionGames/template-script
+          BRANCH="${{ github.ref_name }}"
+          REPO="XeplosionGames/$BRANCH"
+          echo "name=$REPO" >> $GITHUB_OUTPUT
+          echo "Target repo: $REPO"
+
+      - name: Configure git
+        run: |
+          git config user.name "XE Games CI"
+          git config user.email "ci@xegames.online"
+
+      - name: Push template branch to template repo main
+        run: |
+          REPO="${{ steps.repo.outputs.name }}"
+          BRANCH="${{ github.ref_name }}"
+
+          echo "Pushing $BRANCH → $REPO main..."
+
+          if ! git push \
+            https://x-token:${{ secrets.SYNC_TOKEN }}@git.xegames.online/$REPO.git \
+            refs/heads/$BRANCH:refs/heads/main --force; then
+            echo "::error::Failed to push $BRANCH to $REPO main"
+            exit 1
+          fi
+
+          echo "Successfully pushed $BRANCH to $REPO main ✅"

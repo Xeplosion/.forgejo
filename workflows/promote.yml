@@ -1,0 +1,27 @@
+name: Promote Mirror to Main
+
+on:
+  push:
+    branches-ignore:
+      - main
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.ref }}
+          token: ${{ secrets.SYNC_TOKEN }}
+
+      - name: Configure git
+        run: |
+          git config user.name "XE Games CI"
+          git config user.email "ci@xegames.online"
+
+      - name: Promote template branch to main
+        if: startsWith(github.ref_name, 'template-')
+        run: |
+          git push origin refs/heads/${{ github.ref_name }}:refs/heads/main --force
+          echo "Promoted ${{ github.ref_name }} to main."

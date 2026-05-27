@@ -2,7 +2,13 @@
 # Defines which files are shared across template branches.
 # When a file matching a path is changed on master, sync-shared.yml will
 # copy it to all branches listed under that path.
-# Paths ending in / are treated as directories — all files within are synced.
+#
+# Fields:
+#   path  — source path on main (directories end with /)
+#   dest  — destination path on template branch (optional, defaults to path)
+#           Use this when the destination differs from the source, e.g. when
+#           workflows/ on main must land at .forgejo/workflows/ on template branches.
+#   branches — list of template branches to sync this file to
 #
 # DO NOT add the following to this file — they are branch-specific:
 #   - xegames.config.yml        (different defaults per stack)
@@ -16,7 +22,10 @@
 #   - Any stack-specific files  (.prettierrc, tsconfig.json, pyproject.toml, etc.)
 
 shared:
+  # ISSUE_TEMPLATE stays at repo root on template branches — Forgejo looks
+  # for issue templates at ISSUE_TEMPLATE/ not .forgejo/ISSUE_TEMPLATE/
   - path: ISSUE_TEMPLATE/
+    dest: ISSUE_TEMPLATE/
     branches:
       - template-issues
       - template-script
@@ -26,6 +35,7 @@ shared:
       - template-php
 
   - path: pull_request_template.md
+    dest: pull_request_template.md
     branches:
       - template-issues
       - template-script
@@ -34,7 +44,9 @@ shared:
       - template-python
       - template-php
 
+  # Scripts stay at scripts/ on template branches
   - path: scripts/service-start.sh
+    dest: scripts/service-start.sh
     branches:
       - template-script
       - template-node
@@ -42,6 +54,7 @@ shared:
       - template-php
 
   - path: scripts/service-stop.sh
+    dest: scripts/service-stop.sh
     branches:
       - template-script
       - template-node
@@ -49,13 +62,17 @@ shared:
       - template-php
 
   - path: scripts/healthcheck.sh
+    dest: scripts/healthcheck.sh
     branches:
       - template-script
       - template-node
       - template-python
       - template-php
 
+  # Workflows on main live at workflows/ but must land at .forgejo/workflows/
+  # on template branches so Forgejo Actions can pick them up
   - path: workflows/deploy-production.yml
+    dest: .forgejo/workflows/deploy-production.yml
     branches:
       - template-script
       - template-node
@@ -63,6 +80,7 @@ shared:
       - template-php
 
   - path: workflows/deploy-test.yml
+    dest: .forgejo/workflows/deploy-test.yml
     branches:
       - template-script
       - template-node
@@ -70,6 +88,7 @@ shared:
       - template-php
 
   - path: workflows/rollback.yml
+    dest: .forgejo/workflows/rollback.yml
     branches:
       - template-script
       - template-node
@@ -77,6 +96,7 @@ shared:
       - template-php
 
   - path: workflows/healthcheck.yml
+    dest: .forgejo/workflows/healthcheck.yml
     branches:
       - template-script
       - template-node
@@ -84,6 +104,7 @@ shared:
       - template-php
 
   - path: workflows/release.yml
+    dest: .forgejo/workflows/release.yml
     branches:
       - template-script
       - template-dotnet

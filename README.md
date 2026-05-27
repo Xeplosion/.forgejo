@@ -20,25 +20,27 @@ distributed to template repos automatically via the branch sync system.
 │   └── workflows/           Workflows that run on this repo itself
 │       ├── sync-shared.yml  Syncs shared files to template branches on master push
 │       └── sync-mirrors.yml Triggers mirror push to template repos
-├── ISSUE_TEMPLATE/          Issue form templates (distributed to all template branches)
-├── scripts/                 Canonical script stubs (distributed to template branches)
-├── workflows/               Canonical workflow templates (distributed to template branches)
+├── ISSUE_TEMPLATE/          Issue form templates (synced to all template branches)
+├── scripts/                 Script stubs — some synced, some branch-specific (see below)
+├── workflows/               Workflow templates — some synced, some branch-specific (see below)
 ├── labels.yml               Org-wide label definitions
-├── sync-config.yml          Defines which files belong in which template branches
-├── xegames.config.yml       Standard per-repo configuration reference
-├── pull_request_template.md Default PR description template
+├── sync-config.yml          Defines which files are synced to which template branches
+├── xegames.config.yml       Reference config only — NOT synced (branch-specific defaults)
+├── pull_request_template.md Default PR description template (synced to all template branches)
 └── README.md                This file
 ```
 
 ### Template branches
 
-Each template repo has a corresponding branch in this repo. Changes to shared
-files on `master` are automatically synced to the relevant template branches
-by `sync-shared.yml`. Each template branch is then mirrored to its corresponding
-template repo via a Forgejo push mirror.
+Each template repo has a corresponding branch in this repo. The branch contains
+the full contents of that template repo. Changes to shared files on `master` are
+automatically synced to relevant template branches by `sync-shared.yml`. Each
+template branch is then mirrored to its corresponding template repo via a Forgejo
+push mirror, where `promote.yml` promotes it to `main`.
 
 | Branch | Mirrors to |
 | --- | --- |
+| `template-issues` | `XeplosionGames/template-issues` |
 | `template-script` | `XeplosionGames/template-script` |
 | `template-dotnet` | `XeplosionGames/template-dotnet` |
 | `template-node` | `XeplosionGames/template-node` |
@@ -56,14 +58,56 @@ Push to master (shared file changed)
         ↓
 sync-shared.yml reads sync-config.yml
         ↓
-Copies changed files to relevant template/* branches
+Copies changed files to relevant template branches
         ↓
-Forgejo push mirror syncs template/* branch → template repo
+Forgejo push mirror syncs template branch → template repo
         ↓
-promote.yml in template repo triggers on mirror push
-        ↓
-Force pushes template branch to main
+promote.yml in template repo force pushes template branch to main
 ```
+
+### What is and isn't synced
+
+Files fall into two categories:
+
+**Synced** — identical across all relevant template branches. Edit only on
+`master`. Changes propagate automatically via `sync-shared.yml`.
+
+| File | Synced to |
+| --- | --- |
+| `ISSUE_TEMPLATE/` | all template branches |
+| `pull_request_template.md` | all template branches |
+| `scripts/service-start.sh` | script, node, python, php |
+| `scripts/service-stop.sh` | script, node, python, php |
+| `scripts/healthcheck.sh` | script, node, python, php |
+| `workflows/deploy-production.yml` | script, node, python, php |
+| `workflows/deploy-test.yml` | script, node, python, php |
+| `workflows/rollback.yml` | script, node, python, php |
+| `workflows/healthcheck.yml` | script, node, python, php |
+| `workflows/release.yml` | all template branches except issues |
+
+**Branch-specific** — differ per stack. Edit directly on the template branch.
+Never add these to `sync-config.yml`.
+
+| File | Reason |
+| --- | --- |
+| `xegames.config.yml` | Different default values per stack |
+| `scripts/validate.sh` | Stack-specific implementation and examples |
+| `scripts/build.sh` | Stack-specific build commands |
+| `workflows/ci-*.yml` | Stack-specific CI workflows |
+| `workflows/promote.yml` | Different branch trigger per template |
+| `.editorconfig` | Stack-specific formatting rules |
+| `.gitignore` | Stack-specific ignore patterns |
+| `README.md` | Stack-specific documentation |
+| Stack-specific files | `.prettierrc`, `tsconfig.json`, `pyproject.toml`, `composer.json`, etc. |
+
+> **Important:** `xegames.config.yml` in the root of `master` is a canonical
+> reference only — it documents all available fields and their purpose. Each
+> template branch has its own `xegames.config.yml` with stack-appropriate
+> defaults. Do not add `xegames.config.yml` to `sync-config.yml`.
+>
+> Similarly, `scripts/validate.sh` and `scripts/build.sh` in the root `scripts/`
+> directory are generic reference stubs only. Stack-specific versions live on
+> each template branch.
 
 ### sync-config.yml
 
@@ -83,13 +127,13 @@ To add a new template repo:
 2. Add the branch mapping to the table above
 3. Add the file mappings to `sync-config.yml`
 4. Add a push mirror in Settings → Mirror Settings
-5. Add `promote.yml` to the new template repo
+5. Add `promote.yml` to the new template repo's `.forgejo/workflows/`
 
 ### Secrets required
 
 | Secret | Scope | Description |
 | --- | --- | --- |
-| `SYNC_TOKEN` | Org | Forgejo personal access token with repo write permissions. Used by `sync-shared.yml` to push to template branches and by push mirrors to authenticate against template repos. Generate at Settings → Applications → Access Tokens with Repository read/write permission. |
+| `SYNC_TOKEN` | Org | Forgejo personal access token with Repository read/write permission. Used by `sync-shared.yml` to push to template branches and by push mirrors to authenticate against template repos. Generate at Settings → Applications → Access Tokens. |
 
 ---
 
@@ -210,20 +254,20 @@ are attached to the release automatically.
 
 ## Scripts
 
-All script stubs live in `scripts/` and are distributed to template repos via the
-sync system.
+Scripts in `scripts/` fall into two categories — see the sync table above for
+which are shared and which are branch-specific.
 
-| Script | Called by | Synced | Purpose |
+| Script | Synced | Called by | Purpose |
 | --- | --- | --- | --- |
-| `service-start.sh` | `deploy-production.yml`, `deploy-test.yml`, `rollback.yml` | ✅ | Start or restart the service |
-| `service-stop.sh` | Manual / future workflows | ✅ | Graceful shutdown before maintenance |
-| `healthcheck.sh` | All deploy workflows, `healthcheck.yml` | ✅ | Confirm service is healthy |
-| `validate.sh` | Stack CI workflows | ❌ | Verify config or syntax — stack-specific, edit on template branch directly |
-| `build.sh` | `release.yml` | ❌ | Produce build artifacts — stack-specific, edit on template branch directly |
+| `service-start.sh` | ✅ | `deploy-production.yml`, `deploy-test.yml`, `rollback.yml` | Start or restart the service |
+| `service-stop.sh` | ✅ | Manual / future workflows | Graceful shutdown before maintenance |
+| `healthcheck.sh` | ✅ | All deploy workflows, `healthcheck.yml` | Confirm service is healthy |
+| `validate.sh` | ❌ | Stack CI workflows | Stack-specific validation — edit on template branch |
+| `build.sh` | ❌ | `release.yml` | Stack-specific build — edit on template branch |
 
-> `validate.sh` and `build.sh` in `scripts/` are generic reference stubs only.
-> Stack-specific versions live on each template branch and are never overwritten
-> by the sync system. Do not add them to `sync-config.yml`.
+> `validate.sh` and `build.sh` in the root `scripts/` directory are generic
+> reference stubs only. Do not edit them expecting changes to propagate —
+> they will not. Edit the version on the relevant template branch directly.
 
 Scripts communicate with workflows via environment variables:
 
@@ -237,10 +281,14 @@ Scripts communicate with workflows via environment variables:
 
 ## xegames.config.yml
 
-Every repo must include a `xegames.config.yml` at the root. Copy the canonical
-version from this repo and fill in the values for the specific service.
+The `xegames.config.yml` in the root of `master` is a **canonical reference only**.
+It documents all available fields and their purpose. It is not synced to template
+branches and should not be added to `sync-config.yml`.
 
-See inline comments in `xegames.config.yml` for field documentation.
+Each template branch has its own `xegames.config.yml` with stack-appropriate
+defaults. Edit those directly on the template branch.
+
+See inline comments in the root `xegames.config.yml` for full field documentation.
 
 ---
 
@@ -390,33 +438,33 @@ Assigned during triage.
 
 ## Files
 
-| File | Purpose |
-| --- | --- |
-| `labels.yml` | Label definitions |
-| `pull_request_template.md` | Default PR description template |
-| `xegames.config.yml` | Standard repo configuration reference |
-| `sync-config.yml` | Shared file distribution mapping for sync system |
-| `ISSUE_TEMPLATE/bug_report.yml` | Bug report form |
-| `ISSUE_TEMPLATE/feature_request.yml` | Feature request form |
-| `ISSUE_TEMPLATE/question.yml` | Question / discussion form |
-| `ISSUE_TEMPLATE/docs_update.yml` | Docs update form |
-| `ISSUE_TEMPLATE/chore.yml` | Chore / maintenance form |
-| `ISSUE_TEMPLATE/investigation.yml` | Investigation / spike form |
-| `ISSUE_TEMPLATE/vulnerability.yml` | Security vulnerability form |
-| `scripts/service-start.sh` | Service start script stub |
-| `scripts/service-stop.sh` | Service stop script stub |
-| `scripts/validate.sh` | Config validation script stub |
-| `scripts/healthcheck.sh` | Health check script |
-| `scripts/build.sh` | Build artifact script stub |
-| `workflows/ci-script.yml` | CI for script / infrastructure repos |
-| `workflows/ci-dotnet.yml` | CI for .NET repos |
-| `workflows/ci-node.yml` | CI for Node / web frontend repos |
-| `workflows/ci-python.yml` | CI for Python repos |
-| `workflows/ci-php.yml` | CI for PHP repos |
-| `workflows/deploy-production.yml` | Production deployment workflow |
-| `workflows/deploy-test.yml` | Test environment deployment workflow |
-| `workflows/rollback.yml` | Manual and automatic rollback workflow |
-| `workflows/healthcheck.yml` | Scheduled healthcheck workflow |
-| `workflows/release.yml` | Release notes and artifact publishing workflow |
-| `.forgejo/workflows/sync-shared.yml` | Syncs shared files to template branches |
-| `.forgejo/workflows/sync-mirrors.yml` | Triggers push mirrors to template repos |
+| File | Synced | Purpose |
+| --- | --- | --- |
+| `labels.yml` | — | Label definitions |
+| `pull_request_template.md` | ✅ | Default PR description template |
+| `xegames.config.yml` | ❌ | Reference config only — branch-specific defaults per stack |
+| `sync-config.yml` | — | Shared file distribution mapping for sync system |
+| `ISSUE_TEMPLATE/bug_report.yml` | ✅ | Bug report form |
+| `ISSUE_TEMPLATE/feature_request.yml` | ✅ | Feature request form |
+| `ISSUE_TEMPLATE/question.yml` | ✅ | Question / discussion form |
+| `ISSUE_TEMPLATE/docs_update.yml` | ✅ | Docs update form |
+| `ISSUE_TEMPLATE/chore.yml` | ✅ | Chore / maintenance form |
+| `ISSUE_TEMPLATE/investigation.yml` | ✅ | Investigation / spike form |
+| `ISSUE_TEMPLATE/vulnerability.yml` | ✅ | Security vulnerability form |
+| `scripts/service-start.sh` | ✅ | Service start script stub |
+| `scripts/service-stop.sh` | ✅ | Service stop script stub |
+| `scripts/healthcheck.sh` | ✅ | Health check script |
+| `scripts/validate.sh` | ❌ | Reference stub only — stack-specific on template branches |
+| `scripts/build.sh` | ❌ | Reference stub only — stack-specific on template branches |
+| `workflows/ci-script.yml` | ❌ | CI for script / infrastructure repos |
+| `workflows/ci-dotnet.yml` | ❌ | CI for .NET repos |
+| `workflows/ci-node.yml` | ❌ | CI for Node / web frontend repos |
+| `workflows/ci-python.yml` | ❌ | CI for Python repos |
+| `workflows/ci-php.yml` | ❌ | CI for PHP repos |
+| `workflows/deploy-production.yml` | ✅ | Production deployment workflow |
+| `workflows/deploy-test.yml` | ✅ | Test environment deployment workflow |
+| `workflows/rollback.yml` | ✅ | Manual and automatic rollback workflow |
+| `workflows/healthcheck.yml` | ✅ | Scheduled healthcheck workflow |
+| `workflows/release.yml` | ✅ | Release notes and artifact publishing workflow |
+| `.forgejo/workflows/sync-shared.yml` | — | Syncs shared files to template branches |
+| `.forgejo/workflows/sync-mirrors.yml` | — | Triggers push mirrors to template repos |

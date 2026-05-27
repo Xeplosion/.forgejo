@@ -5,8 +5,8 @@ on:
     branches:
       - main
     paths:
-      # Only run when files that are actually synced change.
-      # This avoids unnecessary runs on README, labels.yml, etc.
+      # Keep this list in sync with sync-config.yml.
+      # If you add a new shared file to sync-config.yml, add it here too.
       - 'ISSUE_TEMPLATE/**'
       - 'pull_request_template.md'
       - 'scripts/service-start.sh'
@@ -19,6 +19,12 @@ on:
       - 'workflows/release.yml'
       - 'workflows/promote.yml'
       - 'sync-config.yml'
+  workflow_dispatch:
+    inputs:
+      full_sync:
+        description: 'Sync all files in sync-config.yml regardless of what changed'
+        required: false
+        default: 'true'
 
 jobs:
   sync:
@@ -40,7 +46,12 @@ jobs:
       - name: Get changed files
         id: changed
         run: |
-          CHANGED=$(git diff --name-only HEAD~1 HEAD)
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "Full sync requested — marking all configured paths as changed."
+            CHANGED=$(yq '.shared[].path' sync-config.yml)
+          else
+            CHANGED=$(git diff --name-only HEAD~1 HEAD)
+          fi
           echo "Changed files:"
           echo "$CHANGED"
           echo "files<<EOF" >> $GITHUB_OUTPUT

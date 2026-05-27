@@ -44,22 +44,25 @@ jobs:
           ENTRY_COUNT=$(yq '.shared | length' sync-config.yml)
 
           for i in $(seq 0 $((ENTRY_COUNT - 1))); do
-            PATH_ENTRY=$(yq ".shared[$i].path" sync-config.yml)
+            # Bug fix 1: renamed from PATH_ENTRY to SYNC_PATH to avoid
+            # clobbering the shell's reserved $PATH variable, which caused
+            # commands like git and yq to become unfindable mid-script.
+            SYNC_PATH=$(yq ".shared[$i].path" sync-config.yml)
             BRANCHES=$(yq ".shared[$i].branches[]" sync-config.yml)
 
             # Check if any changed file matches this path entry
             MATCHED=false
             while IFS= read -r changed_file; do
               # Handle both file and directory matches
-              if [[ "$PATH_ENTRY" == */ ]]; then
+              if [[ "$SYNC_PATH" == */ ]]; then
                 # Directory — match any file within it
-                if [[ "$changed_file" == ${PATH_ENTRY}* ]]; then
+                if [[ "$changed_file" == ${SYNC_PATH}* ]]; then
                   MATCHED=true
                   break
                 fi
               else
                 # Exact file match
-                if [[ "$changed_file" == "$PATH_ENTRY" ]]; then
+                if [[ "$changed_file" == "$SYNC_PATH" ]]; then
                   MATCHED=true
                   break
                 fi
@@ -67,25 +70,64 @@ jobs:
             done <<< "$CHANGED_FILES"
 
             if [ "$MATCHED" = true ]; then
-              echo "Match found for $PATH_ENTRY — syncing to branches..."
+              echo "Match found for $SYNC_PATH — syncing to branches..."
+
+              # Bug fix 2: strip trailing slash so git commands accept the path.
+              # sync-config.yml uses trailing slashes to denote directories for
+              # match detection above, but git checkout/show don't accept them.
+              CLEAN_PATH="${SYNC_PATH%/}"
+
+              # Bug fix 3: paths like workflows/ and ISSUE_TEMPLATE/ sit at the
+              # repo root on main, but must land under .forgejo/ on template
+              # branches to be picked up by Forgejo Actions. Remap them here.
+              if [[ "$CLEAN_PATH" == workflows/* || "$CLEAN_PATH" == workflows || \
+                    "$CLEAN_PATH" == ISSUE_TEMPLATE/* || "$CLEAN_PATH" == ISSUE_TEMPLATE ]]; then
+                DEST_PATH=".forgejo/$CLEAN_PATH"
+              else
+                DEST_PATH="$CLEAN_PATH"
+              fi
 
               while IFS= read -r branch; do
-                echo "Syncing $PATH_ENTRY to $branch..."
+                echo "Syncing $SYNC_PATH to $branch (destination: $DEST_PATH)..."
 
-                # Check out the target branch
-                git fetch origin "$branch" || git checkout -b "$branch"
-                git checkout "$branch"
+                # Bug fix 4: replaced the broken `git fetch || git checkout -b`
+                # pattern. The old code conflated a failed fetch (network/missing
+                # branch) with "branch doesn't exist yet". Now we fetch quietly,
+                # then use show-ref to decide whether to track the remote branch
+                # or create a fresh local one.
+                git fetch origin "$branch" 2>/dev/null || true
+                if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+                  git checkout -B "$branch" "origin/$branch"
+                else
+                  git checkout -b "$branch"
+                fi
 
-                # Copy the file(s) from main
-                git checkout main -- "$PATH_ENTRY"
+                # Bug fix 5: replaced `git checkout main -- $CLEAN_PATH` with
+                # git show + manual write. The old approach wrote the file at the
+                # source path, ignoring the .forgejo/ remapping needed on template
+                # branches. git show reads the content from main's tree so we
+                # control exactly where it lands.
+                if [[ "$SYNC_PATH" == */ ]]; then
+                  # Directory: iterate every file in the tree under this path
+                  while IFS= read -r entry; do
+                    ENTRY_DEST=".forgejo/$entry"
+                    mkdir -p "$(dirname "$ENTRY_DEST")"
+                    git show "main:$entry" > "$ENTRY_DEST"
+                    git add "$ENTRY_DEST"
+                  done < <(git ls-tree -r --name-only main "$CLEAN_PATH")
+                else
+                  mkdir -p "$(dirname "$DEST_PATH")"
+                  git show "main:$CLEAN_PATH" > "$DEST_PATH"
+                  git add "$DEST_PATH"
+                fi
 
                 # Commit and push if there are changes
                 if git diff --staged --quiet; then
-                  echo "No changes for $PATH_ENTRY on $branch — skipping."
+                  echo "No changes for $SYNC_PATH on $branch — skipping."
                 else
-                  git commit -m "chore: sync $PATH_ENTRY from main."
+                  git commit -m "chore: sync $CLEAN_PATH from main."
                   git push origin "$branch"
-                  echo "Pushed $PATH_ENTRY to $branch."
+                  echo "Pushed $SYNC_PATH to $branch."
                 fi
 
                 # Return to main for next iteration

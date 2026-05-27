@@ -52,7 +52,7 @@ jobs:
             echo "Pushing $branch → $REPO main..."
 
             if ! git push \
-              https://x-token:${{ secrets.SYNC_TOKEN }}@git.xegames.online/$REPO.git \
+              https://Xeplosion:${{ secrets.SYNC_TOKEN }}@git.xegames.online/$REPO.git \
               refs/remotes/origin/$branch:refs/heads/main --force; then
               echo "::error::Failed to push $branch to $REPO main"
               FAILED=true

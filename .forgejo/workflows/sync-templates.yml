@@ -28,7 +28,7 @@ jobs:
           echo "Pushing $BRANCH → $REPO main..."
 
           if ! git push \
-            https://x-token:${{ secrets.SYNC_TOKEN }}@git.xegames.online/$REPO.git \
+            https://Xeplosion:${{ secrets.SYNC_TOKEN }}@git.xegames.online/$REPO.git \
             refs/heads/$BRANCH:refs/heads/main --force; then
             echo "::error::Failed to push $BRANCH to $REPO main"
             exit 1

@@ -9,10 +9,7 @@ jobs:
     steps:
       - name: Trigger sync-shared workflow with full sync flag
         run: |
-          # Trigger sync-shared.yml via API dispatch so it runs in full sync
-          # mode — syncing all files in sync-config.yml regardless of what
-          # changed in the last commit.
-          curl -s -X POST \
+          curl -s -f -X POST \
             -H "Authorization: token ${{ secrets.SYNC_TOKEN }}" \
             -H "Accept: application/json" \
             -H "Content-Type: application/json" \
@@ -30,15 +27,18 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.SYNC_TOKEN }}
 
+      - name: Configure git
+        run: |
+          git config user.name "XE Games CI"
+          git config user.email "ci@xegames.online"
+
       - name: Push all template branches to their repos
         run: |
-          # Fetch all branches
           git fetch --all
 
           FAILED=false
           SUMMARY=""
 
-          # Find all template-* branches and push each to its repo
           for branch in $(git branch -r | grep 'origin/template-' | sed 's|origin/||' | tr -d ' '); do
             REPO="XeplosionGames/$branch"
             echo "Pushing $branch → $REPO main..."

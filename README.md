@@ -26,11 +26,13 @@ deployment to hub via CI/CD workflows.
   sudo mkdir -p /opt/
   sudo chown cicd:cicd /opt/
 ```
+
 - [ ] Clone repo on hub as `cicd` user:
 
 ```bash
   sudo -u cicd git clone git@git.xegames.online:XeplosionGames/.git /opt/
 ```
+
 - [ ] Create the systemd service file (see below)
 - [ ] Add sudoers entry on hub for service restart
 - [ ] Run `create-project.sh` from `XeplosionGames/.forgejo` to seed project board

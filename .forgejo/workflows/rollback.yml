@@ -1,0 +1,152 @@
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environment to rollback"
+        required: true
+        default: "production"
+        type: choice
+        options:
+          - production
+          - test
+      steps_back:
+        description: "Number of commits to roll back"
+        required: true
+        default: "1"
+        type: string
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      HUB_HOST: ${{ secrets.HUB_HOST }}
+      SSH_PORT: ${{ secrets.SSH_PORT }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      REPO: ${{ github.event.repository.name }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read xegames.config.yml
+        id: config
+        run: |
+          HEALTHCHECK_ENABLED=$(yq '.healthcheck.enabled' xegames.config.yml)
+          GRACE_PERIOD=$(yq '.healthcheck.grace_period' xegames.config.yml)
+          RETRIES=$(yq '.healthcheck.retries' xegames.config.yml)
+          ZULIP=$(yq '.notify.zulip' xegames.config.yml)
+          ZULIP_STREAM=$(yq '.notify.stream' xegames.config.yml)
+          ZULIP_TOPIC=$(yq '.notify.topic' xegames.config.yml)
+
+          if [ "${{ github.event.inputs.environment }}" = "production" ]; then
+            DEPLOY_TARGET=$(yq '.deploy.target' xegames.config.yml)
+            ENDPOINT=$(yq '.healthcheck.endpoint' xegames.config.yml)
+            BRANCH="main"
+          else
+            DEPLOY_TARGET=$(yq '.deploy.test.target' xegames.config.yml)
+            ENDPOINT=$(yq '.healthcheck.test_endpoint' xegames.config.yml)
+            BRANCH="dev"
+          fi
+
+          if [ -z "$ZULIP_TOPIC" ] || [ "$ZULIP_TOPIC" = "null" ]; then
+            ZULIP_TOPIC="$REPO"
+          fi
+
+          echo "deploy_target=$DEPLOY_TARGET" >> $GITHUB_OUTPUT
+          echo "healthcheck_enabled=$HEALTHCHECK_ENABLED" >> $GITHUB_OUTPUT
+          echo "grace_period=$GRACE_PERIOD" >> $GITHUB_OUTPUT
+          echo "retries=$RETRIES" >> $GITHUB_OUTPUT
+          echo "endpoint=$ENDPOINT" >> $GITHUB_OUTPUT
+          echo "branch=$BRANCH" >> $GITHUB_OUTPUT
+          echo "zulip=$ZULIP" >> $GITHUB_OUTPUT
+          echo "zulip_stream=$ZULIP_STREAM" >> $GITHUB_OUTPUT
+          echo "zulip_topic=$ZULIP_TOPIC" >> $GITHUB_OUTPUT
+
+      - name: Set deploy host
+        run: |
+          if [ "${{ steps.config.outputs.deploy_target }}" = "vps" ]; then
+            echo "HOST=$VPS_HOST" >> $GITHUB_ENV
+          else
+            echo "HOST=$HUB_HOST" >> $GITHUB_ENV
+          fi
+
+      - name: Write SSH key
+        run: |
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > /tmp/deploy_key
+          chmod 600 /tmp/deploy_key
+
+      - name: Get target commit
+        id: target_commit
+        run: |
+          TARGET=$(ssh -i /tmp/deploy_key \
+            -o StrictHostKeyChecking=no \
+            -o ConnectTimeout=10 \
+            -o BatchMode=yes \
+            -p $SSH_PORT \
+            $SSH_USER@${{ env.HOST }} \
+            "git -C /home/cicd/$REPO rev-parse HEAD~${{ github.event.inputs.steps_back }}")
+          echo "sha=$TARGET" >> $GITHUB_OUTPUT
+          echo "Rolling back to commit $TARGET (${{ github.event.inputs.steps_back }} step(s) back)"
+
+      - name: Rollback and restart
+        run: |
+          ssh -i /tmp/deploy_key \
+            -o StrictHostKeyChecking=no \
+            -o ConnectTimeout=10 \
+            -o BatchMode=yes \
+            -p $SSH_PORT \
+            $SSH_USER@${{ env.HOST }} \
+            "cd /home/cicd/$REPO && \
+             git checkout ${{ steps.target_commit.outputs.sha }} && \
+             bash scripts/service-start.sh"
+
+      - name: Post-rollback healthcheck
+        if: steps.config.outputs.healthcheck_enabled == 'true'
+        id: post_healthcheck
+        run: |
+          ssh -i /tmp/deploy_key \
+            -o StrictHostKeyChecking=no \
+            -o ConnectTimeout=10 \
+            -o BatchMode=yes \
+            -p $SSH_PORT \
+            $SSH_USER@${{ env.HOST }} \
+            "ENDPOINT=${{ steps.config.outputs.endpoint }} \
+             GRACE_PERIOD=${{ steps.config.outputs.grace_period }} \
+             RETRIES=${{ steps.config.outputs.retries }} \
+             bash /home/cicd/$REPO/scripts/healthcheck.sh" || echo "healthcheck_failed=true" >> $GITHUB_OUTPUT
+
+      - name: Notify Zulip — rollback succeeded
+        if: |
+          steps.config.outputs.zulip == 'true' &&
+          steps.post_healthcheck.outputs.healthcheck_failed != 'true'
+        run: |
+          curl -s \
+            -X POST https://chat.xegames.online/api/v1/messages \
+            -u "${{ secrets.ZULIP_BOT_EMAIL }}:${{ secrets.ZULIP_BOT_KEY }}" \
+            -d "type=stream" \
+            -d "to=${{ steps.config.outputs.zulip_stream }}" \
+            -d "topic=${{ steps.config.outputs.zulip_topic }}" \
+            -d "content=↩️ **$REPO** rolled back ${{ github.event.inputs.steps_back }} commit(s) on ${{ github.event.inputs.environment }} to \`${{ steps.target_commit.outputs.sha }}\`. Healthcheck passed."
+
+      - name: Notify Zulip — rollback failed
+        if: |
+          steps.config.outputs.zulip == 'true' &&
+          steps.post_healthcheck.outputs.healthcheck_failed == 'true'
+        run: |
+          curl -s \
+            -X POST https://chat.xegames.online/api/v1/messages \
+            -u "${{ secrets.ZULIP_BOT_EMAIL }}:${{ secrets.ZULIP_BOT_KEY }}" \
+            -d "type=stream" \
+            -d "to=${{ steps.config.outputs.zulip_stream }}" \
+            -d "topic=${{ steps.config.outputs.zulip_topic }}" \
+            -d "content=💀 **$REPO** rollback on ${{ github.event.inputs.environment }} failed healthcheck at commit \`${{ steps.target_commit.outputs.sha }}\`. Manual intervention required."
+
+      - name: Fail if healthcheck failed
+        if: steps.post_healthcheck.outputs.healthcheck_failed == 'true'
+        run: exit 1
+
+      - name: Cleanup
+        if: always()
+        run: rm -f /tmp/deploy_key

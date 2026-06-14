@@ -51,7 +51,7 @@ jobs:
 
       - name: Push template branches to template repos
         env:
-          GITHUB_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
           FAILED=false
           SUMMARY=""

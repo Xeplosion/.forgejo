@@ -9,7 +9,7 @@ jobs:
     steps:
       - name: Trigger sync-shared-manual workflow
         env:
-          GITHUB_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
           curl -s -f -X POST \
             -H "Authorization: token ${{ secrets.SYNC_TOKEN }}" \
@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Configure git
         run: |

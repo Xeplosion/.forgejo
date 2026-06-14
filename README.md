@@ -17,26 +17,27 @@ distributed to template repos automatically via the branch sync system.
 ```txt
 .forgejo/
 ├── .forgejo/
-│   └── workflows/           Workflows that run on this repo itself
-│       ├── sync-shared.yml  Syncs shared files to template branches on master push
-│       └── sync-mirrors.yml Triggers mirror push to template repos
-├── ISSUE_TEMPLATE/          Issue form templates (synced to all template branches)
-├── scripts/                 Script stubs — some synced, some branch-specific (see below)
-├── workflows/               Workflow templates — some synced, some branch-specific (see below)
-├── labels.yml               Org-wide label definitions
-├── sync-config.yml          Defines which files are synced to which template branches
-├── xegames.config.yml       Reference config only — NOT synced (branch-specific defaults)
-├── pull_request_template.md Default PR description template (synced to all template branches)
-└── README.md                This file
+│   └── workflows/                     Workflows that run on this repo itself
+│       ├── sync-shared.yml            Syncs shared files to template branches on push to main
+│       ├── sync-shared-manual.yml     Manually trigger shared file sync to one or all template branches
+│       ├── sync-templates.yml         Auto-syncs template branch to template repo on push
+│       ├── sync-templates-manual.yml  Manually sync one or all template branches to their template repos
+│       └── sync-full.yml              Triggers full sync of shared files and all template repos
+├── ISSUE_TEMPLATE/                    Issue form templates (synced to all template branches)
+├── scripts/                           Script stubs — some synced, some branch-specific (see below)
+├── workflows/                         Workflow templates — some synced, some branch-specific (see below)
+├── labels.yml                         Org-wide label definitions
+├── sync-config.yml                    Defines which files are synced to which template branches
+├── xegames.config.yml                 Reference config only — NOT synced (branch-specific defaults)
+├── pull_request_template.md           Default PR description template (synced to all template branches)
+└── README.md                          This file
 ```
 
 ### Template branches
 
-Each template repo has a corresponding branch in this repo. The branch contains
-the full contents of that template repo. Changes to shared files on `master` are
-automatically synced to relevant template branches by `sync-shared.yml`. Each
-template branch is then mirrored to its corresponding template repo via a Forgejo
-push mirror, where `promote.yml` promotes it to `main`.
+Each template branch is directly pushed to its corresponding template repo's `main`
+branch via the sync workflows. Force push is used where permitted; otherwise a PR
+is opened automatically.
 
 | Branch | Mirrors to |
 | --- | --- |
@@ -54,15 +55,15 @@ push mirror, where `promote.yml` promotes it to `main`.
 ### How it works
 
 ```txt
-Push to master (shared file changed)
+Push to main (shared file changed)
         ↓
 sync-shared.yml reads sync-config.yml
         ↓
 Copies changed files to relevant template branches
         ↓
-Forgejo push mirror syncs template branch → template repo
+sync-templates.yml pushes template branch → template repo main
         ↓
-promote.yml in template repo force pushes template branch to main
+(if force push blocked) PR opened automatically via Forgejo API
 ```
 
 ### What is and isn't synced
@@ -70,7 +71,7 @@ promote.yml in template repo force pushes template branch to main
 Files fall into two categories:
 
 **Synced** — identical across all relevant template branches. Edit only on
-`master`. Changes propagate automatically via `sync-shared.yml`.
+`main`. Changes propagate automatically via `sync-shared.yml`.
 
 | File | Synced to |
 | --- | --- |
@@ -94,13 +95,12 @@ Never add these to `sync-config.yml`.
 | `scripts/validate.sh` | Stack-specific implementation and examples |
 | `scripts/build.sh` | Stack-specific build commands |
 | `workflows/ci-*.yml` | Stack-specific CI workflows |
-| `workflows/promote.yml` | Different branch trigger per template |
 | `.editorconfig` | Stack-specific formatting rules |
 | `.gitignore` | Stack-specific ignore patterns |
 | `README.md` | Stack-specific documentation |
 | Stack-specific files | `.prettierrc`, `tsconfig.json`, `pyproject.toml`, `composer.json`, etc. |
 
-> **Important:** `xegames.config.yml` in the root of `master` is a canonical
+> **Important:** `xegames.config.yml` in the root of `main` is a canonical
 > reference only — it documents all available fields and their purpose. Each
 > template branch has its own `xegames.config.yml` with stack-appropriate
 > defaults. Do not add `xegames.config.yml` to `sync-config.yml`.
@@ -112,28 +112,25 @@ Never add these to `sync-config.yml`.
 ### sync-config.yml
 
 `sync-config.yml` at the repo root defines which files belong in which template
-branches. When a file on `master` changes, `sync-shared.yml` reads this mapping
+branches. When a file on `main` changes, `sync-shared.yml` reads this mapping
 to determine which template branches need updating. To add a new shared file,
 add an entry to `sync-config.yml` — no workflow changes needed.
 
-### Push mirrors
-
-Push mirrors are configured in **Settings → Mirror Settings** on this repo.
-One mirror exists per template repo, with a branch filter set to the
-corresponding template branch name. Authentication uses the `SYNC_TOKEN` secret.
+### Adding a new template repo
 
 To add a new template repo:
+
 1. Create the template branch in this repo
 2. Add the branch mapping to the table above
 3. Add the file mappings to `sync-config.yml`
-4. Add a push mirror in Settings → Mirror Settings
-5. Add `promote.yml` to the new template repo's `.forgejo/workflows/`
+4. Create the repo under `XeplosionGames` in Forgejo (empty, no initial commit)
+5. The sync workflow will push to it automatically on next run
 
 ### Secrets required
 
 | Secret | Scope | Description |
 | --- | --- | --- |
-| `SYNC_TOKEN` | Org | Forgejo personal access token with Repository read/write permission. Used by `sync-shared.yml` to push to template branches and by push mirrors to authenticate against template repos. Generate at Settings → Applications → Access Tokens. |
+| `SYNC_TOKEN` | `.forgejo` | Forgejo personal access token for template branch sync and push mirrors |
 
 ---
 
@@ -281,7 +278,7 @@ Scripts communicate with workflows via environment variables:
 
 ## xegames.config.yml
 
-The `xegames.config.yml` in the root of `master` is a **canonical reference only**.
+The `xegames.config.yml` in the root of `main` is a **canonical reference only**.
 It documents all available fields and their purpose. It is not synced to template
 branches and should not be added to `sync-config.yml`.
 
@@ -466,5 +463,8 @@ Assigned during triage.
 | `workflows/rollback.yml` | ✅ | Manual and automatic rollback workflow |
 | `workflows/healthcheck.yml` | ✅ | Scheduled healthcheck workflow |
 | `workflows/release.yml` | ✅ | Release notes and artifact publishing workflow |
-| `.forgejo/workflows/sync-shared.yml` | — | Syncs shared files to template branches |
-| `.forgejo/workflows/sync-mirrors.yml` | — | Triggers push mirrors to template repos |
+| `.forgejo/workflows/sync-shared.yml` | — | Syncs shared files to template branches on push to main |
+| `.forgejo/workflows/sync-shared-manual.yml` | — | Manually trigger shared file sync to one or all template branches |
+| `.forgejo/workflows/sync-templates.yml` | — | Auto-syncs template branch to template repo on push |
+| `.forgejo/workflows/sync-templates-manual.yml` | — | Manually sync one or all template branches to their template repos |
+| `.forgejo/workflows/sync-full.yml` | — | Triggers full sync of shared files and all template repos |

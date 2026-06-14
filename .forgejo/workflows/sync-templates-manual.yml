@@ -1,5 +1,4 @@
 name: Sync Template Branch to Template Repo (Manual)
-
 on:
   workflow_dispatch:
     inputs:
@@ -7,7 +6,6 @@ on:
         description: "Template branch to sync (e.g. template-script) or 'all' for all branches"
         required: true
         default: 'all'
-
 jobs:
   sync:
     runs-on: ubuntu-latest
@@ -16,60 +14,64 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-
       - name: Configure git
         run: |
           git config user.name "XE Games CI"
           git config user.email "ci@xegames.online"
-
       - name: Derive target branches
         id: targets
         run: |
           git fetch --all
-
           INPUT="${{ github.event.inputs.branch }}"
           if [ "$INPUT" = "all" ]; then
             BRANCHES=$(git branch -r | grep 'origin/template-' | sed 's|origin/||' | tr -d ' ')
           else
             BRANCHES="$INPUT"
           fi
-
           echo "Target branches:"
           echo "$BRANCHES"
           echo "branches<<EOF" >> $GITHUB_OUTPUT
           echo "$BRANCHES" >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
-
       - name: Push template branches to template repos
         env:
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
           FAILED=false
           SUMMARY=""
-
           while IFS= read -r branch; do
             [ -z "$branch" ] && continue
             REPO="XeplosionGames/$branch"
+            REMOTE="https://Xeplosion:${SYNC_TOKEN}@git.xegames.online/$REPO.git"
             echo "Pushing $branch → $REPO main..."
-
-            if ! git push \
-              https://Xeplosion:${SYNC_TOKEN}@git.xegames.online/$REPO.git \
-              refs/remotes/origin/$branch:refs/heads/main; then
-              echo "::error::Failed to push $branch to $REPO main"
-              FAILED=true
-              SUMMARY="$SUMMARY\n  - $branch → $REPO ❌ FAILED"
-            else
+            if git push "$REMOTE" \
+              refs/remotes/origin/$branch:refs/heads/main --force; then
               SUMMARY="$SUMMARY\n  - $branch → $REPO ✅"
+            else
+              echo "Force push blocked, falling back to PR..."
+              TEMP_BRANCH="sync/$branch-$(date +%s)"
+              if git push "$REMOTE" \
+                refs/remotes/origin/$branch:refs/heads/$TEMP_BRANCH; then
+                PR=$(curl -s -X POST \
+                  -H "Authorization: token ${SYNC_TOKEN}" \
+                  -H "Content-Type: application/json" \
+                  -d "{\"title\":\"chore: sync $branch\",\"head\":\"$TEMP_BRANCH\",\"base\":\"main\"}" \
+                  https://git.xegames.online/api/v1/repos/$REPO/pulls)
+                PR_URL=$(echo "$PR" | grep -o '"html_url":"[^"]*"' | head -1 | cut -d'"' -f4)
+                SUMMARY="$SUMMARY\n  - $branch → $REPO 🔀 PR opened: $PR_URL"
+              else
+                echo "::error::Failed to push $branch to $REPO (both force push and PR fallback failed)"
+                FAILED=true
+                SUMMARY="$SUMMARY\n  - $branch → $REPO ❌ FAILED"
+              fi
             fi
           done <<< "${{ steps.targets.outputs.branches }}"
-
           echo ""
           echo "========================================"
           echo "Template Sync Summary"
           echo "========================================"
           echo -e "$SUMMARY"
           echo "========================================"
-
           if [ "$FAILED" = true ]; then
             echo "One or more template syncs failed — see above for details."
             exit 1

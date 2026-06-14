@@ -54,7 +54,7 @@ jobs:
 
             if ! git push \
               https://Xeplosion:${SYNC_TOKEN}@git.xegames.online/$REPO.git \
-              refs/remotes/origin/$branch:refs/heads/main --force; then
+              refs/remotes/origin/$branch:refs/heads/main; then
               echo "::error::Failed to push $branch to $REPO main"
               FAILED=true
               SUMMARY="$SUMMARY\n  - $branch → $REPO ❌ FAILED"

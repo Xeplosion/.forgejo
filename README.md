@@ -126,6 +126,35 @@ To add a new template repo:
 4. Create the repo under `XeplosionGames` in Forgejo (empty, no initial commit)
 5. The sync workflow will push to it automatically on next run
 
+Then configure the template repo settings as follows:
+Then configure the repo settings as follows:
+
+#### Repository
+
+- Check **Make repository a template**
+- Append `— do not push directly.` to the description
+
+#### Units → Overview
+
+- Deselect **Projects**, **Releases**, **Packages**
+
+#### Units → Issues
+
+- Uncheck **Enable repository issue tracker**
+
+#### Units → Wiki
+
+- Uncheck **Enable repository wiki**
+
+#### Branches
+
+Add a branch protection rule:
+
+- Branch name pattern: `*`
+- Enable push: **Whitelist restricted push**
+- Whitelisted users for pushing: `Xeplosion`
+- Leave **Enforce this rule for repository admins** unchecked
+
 ### Secrets required
 
 | Secret | Scope | Description |
@@ -139,11 +168,13 @@ To add a new template repo:
 All XeplosionGames repos follow one of two branch structures depending on complexity.
 
 **Simple repos** — infrastructure, config, single-service:
+
 ```txt
 main      ← development, PRs merge here, deploys to production on push
 ```
 
 **Full repos** — games, APIs, web apps with test environments:
+
 ```txt
 dev       ← active development, deploys to test server on push
 main      ← stable/reviewed, deploys to production on push

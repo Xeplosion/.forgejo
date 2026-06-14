@@ -25,14 +25,27 @@ jobs:
         run: |
           BRANCH="${{ github.ref_name }}"
           REPO="XeplosionGames/$BRANCH"
+          REMOTE="https://Xeplosion:${SYNC_TOKEN}@git.xegames.online/$REPO.git"
 
           echo "Pushing $BRANCH → $REPO main..."
 
-          if ! git push \
-            https://Xeplosion:${{ secrets.SYNC_TOKEN }}@git.xegames.online/$REPO.git \
+                    if git push "$REMOTE" \
             refs/heads/$BRANCH:refs/heads/main --force; then
-            echo "::error::Failed to push $BRANCH to $REPO main"
-            exit 1
+            echo "Successfully pushed $BRANCH to $REPO main ✅"
+          else
+            echo "Force push blocked, falling back to PR..."
+            TEMP_BRANCH="sync/$BRANCH-$(date +%s)"
+            if git push "$REMOTE" \
+              refs/heads/$BRANCH:refs/heads/$TEMP_BRANCH; then
+              PR=$(curl -s -X POST \
+                -H "Authorization: token ${SYNC_TOKEN}" \
+                -H "Content-Type: application/json" \
+                -d "{\"title\":\"chore: sync $BRANCH\",\"head\":\"$TEMP_BRANCH\",\"base\":\"main\"}" \
+                https://git.xegames.online/api/v1/repos/$REPO/pulls)
+              PR_URL=$(echo "$PR" | grep -o '"html_url":"[^"]*"' | head -1 | cut -d'"' -f4)
+              echo "PR opened: $PR_URL 🔀"
+            else
+              echo "::error::Failed to push $BRANCH to $REPO (both force push and PR fallback failed)"
+              exit 1
+            fi
           fi
-
-          echo "Successfully pushed $BRANCH to $REPO main ✅"

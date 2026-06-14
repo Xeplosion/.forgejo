@@ -59,7 +59,7 @@ jobs:
           echo "Testing auth..."
           curl -s -o /dev/null -w "%{http_code}" \
             -H "Authorization: token ${SYNC_TOKEN}" \
-            https://git.xegames.online/api/v1/repos/XeplosionGames/template-dotnet
+            https://git.xegames.online/api/v1/repos/XeplosionGames/template-dotnet  
 
           while IFS= read -r branch; do
             [ -z "$branch" ] && continue
@@ -67,6 +67,10 @@ jobs:
             echo "Pushing $branch → $REPO main..."
 
             if ! git push \
+              GIT_TRACE=1 git push \
+                https://Xeplosion:${SYNC_TOKEN}@git.xegames.online/$REPO.git \
+                refs/remotes/origin/$branch:refs/heads/main --force 2>&1 | head -50
+
               https://Xeplosion:${SYNC_TOKEN}@git.xegames.online/$REPO.git \
               refs/remotes/origin/$branch:refs/heads/main --force; then
               echo "::error::Failed to push $branch to $REPO main"

@@ -12,6 +12,49 @@ distributed to template repos automatically via the branch sync system.
 
 ---
 
+## Table of Contents
+ 
+- [.forgejo](#forgejo)
+  - [Table of Contents](#table-of-contents)
+  - [Repository Structure](#repository-structure)
+    - [Template branches](#template-branches)
+  - [Sync System](#sync-system)
+    - [How it works](#how-it-works)
+    - [What is and isn't synced](#what-is-and-isnt-synced)
+    - [sync-config.yml](#sync-configyml)
+    - [Adding a new template repo](#adding-a-new-template-repo)
+      - [Repository](#repository)
+      - [Units → Overview](#units--overview)
+      - [Units → Issues](#units--issues)
+      - [Units → Wiki](#units--wiki)
+      - [Branches](#branches)
+    - [Secrets required](#secrets-required)
+  - [Branch Strategy](#branch-strategy)
+  - [Commit Convention](#commit-convention)
+  - [CI/CD Workflows](#cicd-workflows)
+    - [Workflow Overview](#workflow-overview)
+    - [CI Behaviour](#ci-behaviour)
+    - [Deploy Flow](#deploy-flow)
+    - [Rollback](#rollback)
+    - [Scheduled Healthchecks](#scheduled-healthchecks)
+    - [Release Notes](#release-notes)
+  - [Scripts](#scripts)
+  - [xegames.config.yml](#xegamesconfigyml)
+  - [Org Secrets](#org-secrets)
+  - [Project Board](#project-board)
+  - [Labels](#labels)
+    - [Kind — *required, exclusive*](#kind--required-exclusive)
+    - [Priority — *encouraged, exclusive*](#priority--encouraged-exclusive)
+    - [Resolution — *required before leaving Triage, exclusive*](#resolution--required-before-leaving-triage-exclusive)
+    - [Status — *exclusive, manual*](#status--exclusive-manual)
+    - [Compat — *stackable, PRs only*](#compat--stackable-prs-only)
+    - [Meta — *stackable, anytime*](#meta--stackable-anytime)
+  - [Triage Checklist](#triage-checklist)
+  - [Issue Lifecycle Example](#issue-lifecycle-example)
+  - [Files](#files)
+
+---
+
 ## Repository Structure
 
 ```txt
@@ -39,7 +82,7 @@ Each template branch is directly pushed to its corresponding template repo's `ma
 branch via the sync workflows. Force push is used where permitted; otherwise a PR
 is opened automatically.
 
-| Branch | Mirrors to |
+| Branch | Syncs to |
 | --- | --- |
 | `template-issues` | `XeplosionGames/template-issues` |
 | `template-script` | `XeplosionGames/template-script` |
@@ -127,7 +170,6 @@ To add a new template repo:
 5. The sync workflow will push to it automatically on next run
 
 Then configure the template repo settings as follows:
-Then configure the repo settings as follows:
 
 #### Repository
 
@@ -334,7 +376,6 @@ Do not set them per-repo unless you need to override the org value.
 | `HUB_HOST` | Hub server address (via WireGuard) |
 | `ZULIP_BOT_EMAIL` | Zulip bot email for notifications |
 | `ZULIP_BOT_KEY` | Zulip bot API key |
-| `SYNC_TOKEN` | Forgejo personal access token for template branch sync and push mirrors |
 
 These secrets must be set per-repo:
 

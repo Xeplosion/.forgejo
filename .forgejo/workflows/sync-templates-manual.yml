@@ -56,6 +56,11 @@ jobs:
           FAILED=false
           SUMMARY=""
 
+          echo "Testing auth..."
+          curl -s -o /dev/null -w "%{http_code}" \
+            -H "Authorization: token ${SYNC_TOKEN}" \
+            https://git.xegames.online/api/v1/repos/XeplosionGames/template-dotnet
+
           while IFS= read -r branch; do
             [ -z "$branch" ] && continue
             REPO="XeplosionGames/$branch"

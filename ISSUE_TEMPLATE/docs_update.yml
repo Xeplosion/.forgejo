@@ -1,0 +1,52 @@
+name: Docs Update
+about: Documentation is missing, incorrect, or outdated
+labels: ["Kind/Documentation", "Status/Needs Triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Good documentation is part of the product. Use this for anything in the docs that needs attention.
+
+  - type: textarea
+    id: location
+    attributes:
+      label: Where is the problem?
+      description: Link to the page, file, or section — or describe where it lives.
+      placeholder: https://... or "the README section on installation"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type of problem
+      options:
+        - Missing — this topic isn't documented at all
+        - Incorrect — the docs say something wrong
+        - Outdated — was correct but no longer is
+        - Unclear — exists but is confusing or incomplete
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What's wrong and what should it say?
+      description: Be specific. If you know the correct content, include it here.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I have identified the specific location in the docs
+        - label: I have described what the correct content should be

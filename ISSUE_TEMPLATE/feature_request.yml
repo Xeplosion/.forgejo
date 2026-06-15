@@ -1,0 +1,49 @@
+name: Feature Request
+about: Propose new functionality or an enhancement
+labels: ["Kind/Feature", "Status/Needs Triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before proposing a feature, check if there's an existing issue or discussion covering it.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the need or pain point. Focus on the problem, not the solution.
+      placeholder: I'm trying to do X but currently I have to...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe what you'd like to see. Rough ideas are fine.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any other approaches you've thought about or tried?
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Mockups, examples from other tools, related issues — anything helpful.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I have searched for existing issues or discussions before opening this one
+        - label: I have described the problem, not just the solution

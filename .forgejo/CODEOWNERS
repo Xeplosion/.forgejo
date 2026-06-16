@@ -1,0 +1,3 @@
+^\.forgejo/.*  @xeplosion
+^ISSUE_TEMPLATE/.*  @xeplosion
+^scripts/.*  @xeplosion

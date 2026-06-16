@@ -42,7 +42,7 @@ jobs:
           while IFS= read -r branch; do
             [ -z "$branch" ] && continue
             REPO="XeplosionGames/$branch"
-            REMOTE="https://Xeplosion:${SYNC_TOKEN}@git.xegames.online/$REPO.git"
+            REMOTE="https://x-token:${SYNC_TOKEN}@git.xegames.online/$REPO.git"
             echo "Pushing $branch → $REPO main..."
             if git push "$REMOTE" \
               refs/remotes/origin/$branch:refs/heads/main --force; then

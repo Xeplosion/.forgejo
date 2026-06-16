@@ -16,7 +16,7 @@ jobs:
             -H "Accept: application/json" \
             -H "Content-Type: application/json" \
             "https://git.xegames.online/api/v1/repos/XeplosionGames/.forgejo/actions/workflows/sync-shared-manual.yml/dispatches" \
-            -d '{"ref": "main", "inputs": {"full_sync": "true"}}' \
+            -d '{"ref": "docs", "inputs": {"full_sync": "true"}}' \
             && echo "sync-shared-manual.yml dispatched ✅" \
             || { echo "::error::Failed to dispatch sync-shared-manual.yml"; exit 1; }
 
@@ -36,7 +36,7 @@ jobs:
 
       - name: Push all template branches to their repos
         env:
-          GITHUB_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
           git fetch --all
 

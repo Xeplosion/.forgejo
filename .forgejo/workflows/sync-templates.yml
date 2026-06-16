@@ -25,7 +25,7 @@ jobs:
         run: |
           BRANCH="${{ github.ref_name }}"
           REPO="XeplosionGames/$BRANCH"
-          REMOTE="https://Xeplosion:${SYNC_TOKEN}@git.xegames.online/$REPO.git"
+          REMOTE="https://x-token:${SYNC_TOKEN}@git.xegames.online/$REPO.git"
 
           echo "Pushing $BRANCH → $REPO main..."
 

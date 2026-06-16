@@ -14,10 +14,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Import GPG key
+        run: |
+          echo "${{ secrets.SYNC_GPG_KEY }}" | gpg --batch --import
+      
       - name: Configure git
         run: |
           git config user.name "XE Games CI"
           git config user.email "ci@xegames.online"
+          git config user.signingkey 9431552C9B1272EB
+          git config commit.gpgsign true
+
       - name: Derive target branches
         id: targets
         run: |
@@ -33,6 +41,7 @@ jobs:
           echo "branches<<EOF" >> $GITHUB_OUTPUT
           echo "$BRANCHES" >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
+          
       - name: Push template branches to template repos
         env:
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}

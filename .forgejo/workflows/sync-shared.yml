@@ -95,6 +95,7 @@ jobs:
                 ORIGINAL_BRANCH=$(git rev-parse --abbrev-ref HEAD)
                 trap 'git checkout "$ORIGINAL_BRANCH" 2>/dev/null || git checkout main' EXIT
 
+                git clean -fd
                 git fetch origin "$branch" 2>/dev/null || true
                 if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
                   git checkout -B "$branch" "origin/$branch"

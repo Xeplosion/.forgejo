@@ -120,7 +120,7 @@ jobs:
                   SKIPPED_SUMMARY="$SKIPPED_SUMMARY\n  - $SYNC_PATH → $branch (no changes)"
                 else
                   git commit -m "chore: sync $CLEAN_PATH from main."
-                  if ! "https://x-token:${SYNC_TOKEN}@git.xegames.online/XeplosionGames/.forgejo.git" "$branch"; then
+                  if ! git push "https://x-token:${SYNC_TOKEN}@git.xegames.online/XeplosionGames/.forgejo.git" "$branch"; then
                     echo "::error::Failed to push $SYNC_PATH to $branch"
                     FAILED=true
                     SYNCED_SUMMARY="$SYNCED_SUMMARY\n  - $SYNC_PATH → $branch ❌ FAILED"

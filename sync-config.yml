@@ -48,7 +48,7 @@ shared:
   - path: scripts/sync-implementers.sh
     dest: scripts/sync-implementers.sh
     branches:
-      - template-issuess
+      - template-issues
       - template-script
       - template-dotnet
       - template-node

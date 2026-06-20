@@ -45,6 +45,16 @@ shared:
       - template-php
 
   # Scripts stay at scripts/ on template branches
+  - path: scripts/template-sync.sh
+    dest: scripts/template-sync.sh
+    branches:
+      - template-issues
+      - template-script
+      - template-dotnet
+      - template-node
+      - template-python
+      - template-php
+
   - path: scripts/service-start.sh
     dest: scripts/service-start.sh
     branches:

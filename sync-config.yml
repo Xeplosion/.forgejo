@@ -45,10 +45,10 @@ shared:
       - template-php
 
   # Scripts stay at scripts/ on template branches
-  - path: scripts/template-sync.sh
-    dest: scripts/template-sync.sh
+  - path: scripts/sync-implementers.sh
+    dest: scripts/sync-implementers.sh
     branches:
-      - template-issues
+      - template-issuess
       - template-script
       - template-dotnet
       - template-node

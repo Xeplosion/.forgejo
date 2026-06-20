@@ -1,0 +1,40 @@
+name: template-sync
+
+on:
+  schedule:
+    - cron: '0 6 * * *'   # daily 06:00 — adjust to taste
+
+jobs:
+  sync:
+    runs-on: hub
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install yq
+        run: |
+          curl -fsSL -o /usr/local/bin/yq \
+            https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
+          chmod +x /usr/local/bin/yq
+
+      - name: run sync script
+        id: sync
+        env:
+          FORGEJO_READ_TOKEN: ${{ secrets.FORGEJO_READ_TOKEN }}
+        run: bash scripts/template-implementers.sh
+
+      - name: open PR if needed
+        if: steps.sync.outputs.synced == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.FORGEJO_READ_TOKEN }}
+        run: |
+          EXISTING=$(curl -fsSL \
+            -H "Authorization: token ${GH_TOKEN}" \
+            "https://git.xegames.online/api/v1/repos/${{ vars.OWNER }}/${{ vars.REPO_NAME }}/pulls?state=open&head=template-sync/auto" \
+            | yq -r 'length')
+          if [[ "$EXISTING" == "0" ]]; then
+            curl -fsSL -X POST \
+              -H "Authorization: token ${GH_TOKEN}" \
+              -H "Content-Type: application/json" \
+              "https://git.xegames.online/api/v1/repos/${{ vars.OWNER }}/${{ vars.REPO_NAME }}/pulls" \
+              -d '{"title":"chore: sync shared template files.","head":"template-sync/auto","base":"main","labels":["template-sync"]}'
+          fi

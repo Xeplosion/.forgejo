@@ -1,13 +1,11 @@
-name: template-sync
+name: sync-implementers-manual
 
 on:
-  schedule:
-    - cron: '0 6 * * *'   # daily 06:00 — adjust to taste
   workflow_dispatch: {}
 
 jobs:
   sync:
-    runs-on: linux   # match whatever label your node-i440fx runner registers as
+    runs-on: hub
     steps:
       - uses: actions/checkout@v4
 
@@ -21,7 +19,7 @@ jobs:
         id: sync
         env:
           FORGEJO_READ_TOKEN: ${{ secrets.FORGEJO_READ_TOKEN }}
-        run: bash scripts/template-sync.sh
+        run: bash scripts/sync-implementers.sh
 
       - name: open PR if needed
         if: steps.sync.outputs.synced == 'true'
@@ -30,12 +28,12 @@ jobs:
         run: |
           EXISTING=$(curl -fsSL \
             -H "Authorization: token ${GH_TOKEN}" \
-            "https://git.xegames.online/api/v1/repos/${{ vars.OWNER }}/${{ vars.REPO_NAME }}/pulls?state=open&head=template-sync/auto" \
+            "https://git.xegames.online/api/v1/repos/${{ vars.OWNER }}/${{ vars.REPO_NAME }}/pulls?state=open&head=template-update/auto" \
             | yq -r 'length')
           if [[ "$EXISTING" == "0" ]]; then
             curl -fsSL -X POST \
               -H "Authorization: token ${GH_TOKEN}" \
               -H "Content-Type: application/json" \
               "https://git.xegames.online/api/v1/repos/${{ vars.OWNER }}/${{ vars.REPO_NAME }}/pulls" \
-              -d '{"title":"chore: sync shared template files.","head":"template-sync/auto","base":"main","labels":["template-sync"]}'
+              -d '{"title":"chore: sync shared template files.","head":"template-update/auto","base":"main","labels":["template-sync"]}'
           fi

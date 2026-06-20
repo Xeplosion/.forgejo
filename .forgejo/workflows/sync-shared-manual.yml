@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       full_sync:
-        description: 'Sync all files in sync-config.yml regardless of what changed'
-        required: false
-        default: 'true'
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      full_sync:
+        type: boolean
+        default: false
 
 jobs:
   sync:

@@ -1,27 +1,15 @@
 name: Full Sync All Templates
-
 on:
   workflow_dispatch:
-
 jobs:
   trigger-shared-sync:
-    runs-on: hub
-    steps:
-      - name: Trigger sync-shared-manual workflow
-        env:
-          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
-        run: |
-          curl -s -f -X POST \
-            -H "Authorization: token ${{ secrets.SYNC_TOKEN }}" \
-            -H "Accept: application/json" \
-            -H "Content-Type: application/json" \
-            "https://git.xegames.online/api/v1/repos/XeplosionGames/.forgejo/actions/workflows/sync-shared-manual.yml/dispatches" \
-            -d '{"ref": "docs", "inputs": {"full_sync": "true"}}' \
-            && echo "sync-shared-manual.yml dispatched ✅" \
-            || { echo "::error::Failed to dispatch sync-shared-manual.yml"; exit 1; }
+    uses: ./.forgejo/workflows/sync-shared-manual.yml
+    with:
+      full_sync: true
+    secrets: inherit
 
   trigger-template-sync:
-    runs-on: ubuntu-latest
+    runs-on: hub
     needs: trigger-shared-sync
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +20,7 @@ jobs:
       - name: Import GPG key
         run: |
           echo "${{ secrets.SYNC_GPG_KEY }}" | gpg --batch --import
-      
+
       - name: Configure git
         run: |
           git config user.name "XE Games CI"
@@ -45,14 +33,11 @@ jobs:
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
           git fetch --all
-
           FAILED=false
           SUMMARY=""
-
           for branch in $(git branch -r | grep 'origin/template-' | sed 's|origin/||' | tr -d ' '); do
             REPO="XeplosionGames/$branch"
             echo "Pushing $branch → $REPO main..."
-
             if ! git push \
               https://x-token:${{ secrets.SYNC_TOKEN }}@git.xegames.online/$REPO.git \
               refs/remotes/origin/$branch:refs/heads/main --force; then
@@ -63,14 +48,11 @@ jobs:
               SUMMARY="$SUMMARY\n  - $branch → $REPO ✅"
             fi
           done
-
-          echo ""
           echo "========================================"
           echo "Full Sync Summary"
           echo "========================================"
           echo -e "$SUMMARY"
           echo "========================================"
-
           if [ "$FAILED" = true ]; then
             echo "One or more template syncs failed — see above for details."
             exit 1

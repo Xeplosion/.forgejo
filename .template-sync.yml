@@ -1,6 +1,11 @@
+# =============================================================================
+# REFERENCE ONLY — NOT SYNCED TO TEMPLATE BRANCHES
+# =============================================================================
 # Declares what this repo tracks from the .forgejo meta-repo.
 # Safe to edit after the repo is created — add/remove paths as this
 # repo diverges from the template.
+# =============================================================================
+
 source:
   repo: XeplosionGames/.forgejo
   branch: template/CHANGEME   # set to this repo's template branch

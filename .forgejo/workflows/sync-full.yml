@@ -5,7 +5,7 @@ on:
 
 jobs:
   trigger-shared-sync:
-    runs-on: ubuntu-latest
+    runs-on: hub
     steps:
       - name: Trigger sync-shared-manual workflow
         env:

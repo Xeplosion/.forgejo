@@ -12,6 +12,7 @@ on:
       - 'CODEOWNERS'
       - 'scripts/service-start.sh'
       - 'scripts/service-stop.sh'
+      - 'scripts/sync-implementers.sh'
       - 'scripts/healthcheck.sh'
       - 'workflows/deploy-production.yml'
       - 'workflows/deploy-test.yml'

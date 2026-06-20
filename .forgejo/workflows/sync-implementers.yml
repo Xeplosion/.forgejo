@@ -20,7 +20,7 @@ jobs:
         id: sync
         env:
           FORGEJO_READ_TOKEN: ${{ secrets.FORGEJO_READ_TOKEN }}
-        run: bash scripts/template-implementers.sh
+        run: bash scripts/sync-implementers.sh
 
       - name: open PR if needed
         if: steps.sync.outputs.synced == 'true'

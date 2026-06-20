@@ -1,0 +1,16 @@
+# Declares what this repo tracks from the .forgejo meta-repo.
+# Safe to edit after the repo is created — add/remove paths as this
+# repo diverges from the template.
+source:
+  repo: XeplosionGames/.forgejo
+  branch: template/CHANGEME   # set to this repo's template branch
+
+paths:
+  - .forgejo/workflows/template-sync.yml
+  - .forgejo/workflows/ci.yml
+  - .editorconfig
+
+pr:
+  branch: template-sync/auto   # stable name — reused PR, not a new one each run
+  labels:
+    - template-sync

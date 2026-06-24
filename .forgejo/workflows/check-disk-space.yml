@@ -1,0 +1,72 @@
+# =============================================================================
+# Disk Space Monitor (hub + VPS)
+# -----------------------------------------------------------------------------
+# Scheduled guardrail. One job per runner so each host checks ITS OWN disks
+# locally — no SSH, no cross-host credentials:
+#   - hub: ZFS pool capacity (zpool list) + root filesystem (df)
+#   - vps: root filesystem (df)
+# When usage crosses THRESHOLD_PCT, it alerts Zulip and fails the job so the run
+# shows red.
+#
+# Runs on: hub and vps  |  Trigger: every 6 hours (+ manual)
+# =============================================================================
+name: Disk Space Monitor (hub + VPS)
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+env:
+  THRESHOLD_PCT: 85    # alert at/above this percent used
+
+jobs:
+  hub:
+    runs-on: hub
+    steps:
+      - name: Check hub disks
+        run: |
+          ALERT=""
+
+          # ZFS pool capacity (CAP column is a percentage like "73%").
+          if command -v zpool >/dev/null 2>&1; then
+            while read -r pool cap; do
+              pct=${cap%\%}
+              echo "pool $pool: ${cap} used"
+              if [ "$pct" -ge "$THRESHOLD_PCT" ]; then
+                ALERT="$ALERT\n- ZFS pool \`$pool\` at ${cap}"
+              fi
+            done < <(zpool list -H -o name,capacity)
+          fi
+
+          # Root filesystem.
+          ROOT_PCT=$(df --output=pcent / | tail -1 | tr -dc '0-9')
+          echo "root /: ${ROOT_PCT}% used"
+          [ "$ROOT_PCT" -ge "$THRESHOLD_PCT" ] && ALERT="$ALERT\n- hub root \`/\` at ${ROOT_PCT}%"
+
+          if [ -n "$ALERT" ]; then
+            echo -e "::warning::hub disk pressure:$ALERT"
+            curl -s -X POST https://chat.xegames.online/api/v1/messages \
+              -u "${{ secrets.ZULIP_BOT_EMAIL }}:${{ secrets.ZULIP_BOT_KEY }}" \
+              -d "type=stream" -d "to=DevOps" -d "topic=disk-space" \
+              -d "content=💽 **hub** disk usage ≥ ${THRESHOLD_PCT}%:$ALERT" || true
+            exit 1
+          fi
+          echo "hub disks OK (all below ${THRESHOLD_PCT}%)."
+
+  vps:
+    runs-on: vps
+    steps:
+      - name: Check VPS disks
+        run: |
+          ROOT_PCT=$(df --output=pcent / | tail -1 | tr -dc '0-9')
+          echo "root /: ${ROOT_PCT}% used"
+          if [ "$ROOT_PCT" -ge "$THRESHOLD_PCT" ]; then
+            echo "::warning::vps root / at ${ROOT_PCT}%"
+            curl -s -X POST https://chat.xegames.online/api/v1/messages \
+              -u "${{ secrets.ZULIP_BOT_EMAIL }}:${{ secrets.ZULIP_BOT_KEY }}" \
+              -d "type=stream" -d "to=DevOps" -d "topic=disk-space" \
+              -d "content=💽 **vps** root \`/\` at ${ROOT_PCT}% (≥ ${THRESHOLD_PCT}%)." || true
+            exit 1
+          fi
+          echo "vps disk OK (${ROOT_PCT}% < ${THRESHOLD_PCT}%)."

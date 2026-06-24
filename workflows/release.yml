@@ -1,4 +1,16 @@
-name: Release
+# =============================================================================
+# Release — Notes + Artifacts
+# -----------------------------------------------------------------------------
+# On a `v*` tag: build release notes by grouping conventional commits since the
+# previous tag, optionally build artifacts (if scripts/build.sh is implemented),
+# create the Forgejo release, attach any artifacts, and announce on Zulip.
+#
+# Three jobs: release-notes (generate), build (artifacts), publish (create +
+# attach + notify). publish waits on the other two.
+#
+# Runs on: hub  |  Trigger: push tag v*
+# =============================================================================
+name: Release — Notes + Artifacts (on tag v*)
 
 on:
   push:
@@ -7,73 +19,51 @@ on:
 
 jobs:
   release-notes:
-    runs-on: ubuntu-latest
+    runs-on: hub
     outputs:
       notes: ${{ steps.generate.outputs.notes }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0    # full history needed to walk commits between tags
+          fetch-depth: 0    # need full history to walk commits between tags
 
-      - name: Generate release notes from conventional commits
+      - name: Generate notes from conventional commits
         id: generate
         run: |
-          # Get the previous tag
-          PREV_TAG=$(git tag --sort=-version:refname | sed -n '2p')
+          PREV_TAG=$(git tag --sort=-version:refname | sed -n '2p')   # second-newest tag
           CURRENT_TAG=${GITHUB_REF#refs/tags/}
+          echo "Notes for $PREV_TAG..$CURRENT_TAG"
 
-          echo "Generating notes from $PREV_TAG to $CURRENT_TAG"
-
-          # Collect commits since last tag
           if [ -z "$PREV_TAG" ]; then
-            COMMITS=$(git log --pretty=format:"%s" $CURRENT_TAG)
+            COMMITS=$(git log --pretty=format:"%s" "$CURRENT_TAG")
           else
-            COMMITS=$(git log --pretty=format:"%s" $PREV_TAG..$CURRENT_TAG)
+            COMMITS=$(git log --pretty=format:"%s" "$PREV_TAG..$CURRENT_TAG")
           fi
 
-          # Build sections
-          FEATURES=""
-          FIXES=""
-          MAINTENANCE=""
-          BREAKING=""
-
-          while IFS= read -r commit; do
-            if echo "$commit" | grep -qE "^feat!:|^fix!:|BREAKING CHANGE"; then
-              BREAKING="$BREAKING\n- $commit"
-            elif echo "$commit" | grep -qE "^feat(\(.+\))?:"; then
-              FEATURES="$FEATURES\n- ${commit#*: }"
-            elif echo "$commit" | grep -qE "^fix(\(.+\))?:"; then
-              FIXES="$FIXES\n- ${commit#*: }"
-            elif echo "$commit" | grep -qE "^(chore|docs|refactor|perf|test|ci|style)(\(.+\))?:"; then
-              MAINTENANCE="$MAINTENANCE\n- ${commit#*: }"
+          FEATURES=""; FIXES=""; MAINTENANCE=""; BREAKING=""
+          while IFS= read -r c; do
+            if echo "$c" | grep -qE "^feat!:|^fix!:|BREAKING CHANGE"; then
+              BREAKING="$BREAKING\n- $c"
+            elif echo "$c" | grep -qE "^feat(\(.+\))?:"; then
+              FEATURES="$FEATURES\n- ${c#*: }"
+            elif echo "$c" | grep -qE "^fix(\(.+\))?:"; then
+              FIXES="$FIXES\n- ${c#*: }"
+            elif echo "$c" | grep -qE "^(chore|docs|refactor|perf|test|ci|style)(\(.+\))?:"; then
+              MAINTENANCE="$MAINTENANCE\n- ${c#*: }"
             fi
           done <<< "$COMMITS"
 
-          # Assemble notes
           NOTES="## $CURRENT_TAG"$'\n'
-
-          if [ -n "$BREAKING" ]; then
-            NOTES="$NOTES"$'\n'"### 💥 Breaking Changes"$'\n'"$(echo -e "$BREAKING")"$'\n'
-          fi
-          if [ -n "$FEATURES" ]; then
-            NOTES="$NOTES"$'\n'"### ✨ New Features"$'\n'"$(echo -e "$FEATURES")"$'\n'
-          fi
-          if [ -n "$FIXES" ]; then
-            NOTES="$NOTES"$'\n'"### 🐛 Bug Fixes"$'\n'"$(echo -e "$FIXES")"$'\n'
-          fi
-          if [ -n "$MAINTENANCE" ]; then
-            NOTES="$NOTES"$'\n'"### 🔧 Maintenance"$'\n'"$(echo -e "$MAINTENANCE")"$'\n'
+          [ -n "$BREAKING" ]    && NOTES="$NOTES"$'\n'"### 💥 Breaking Changes"$'\n'"$(echo -e "$BREAKING")"$'\n'
+          [ -n "$FEATURES" ]    && NOTES="$NOTES"$'\n'"### ✨ New Features"$'\n'"$(echo -e "$FEATURES")"$'\n'
+          [ -n "$FIXES" ]       && NOTES="$NOTES"$'\n'"### 🐛 Bug Fixes"$'\n'"$(echo -e "$FIXES")"$'\n'
+          [ -n "$MAINTENANCE" ] && NOTES="$NOTES"$'\n'"### 🔧 Maintenance"$'\n'"$(echo -e "$MAINTENANCE")"$'\n'
+          if [ -z "$FEATURES$FIXES$MAINTENANCE$BREAKING" ]; then
+            NOTES="$NOTES"$'\n'"_No conventional commits since the last release._"
           fi
 
-          if [ -z "$FEATURES" ] && [ -z "$FIXES" ] && [ -z "$MAINTENANCE" ] && [ -z "$BREAKING" ]; then
-            NOTES="$NOTES"$'\n'"_No conventional commits found since last release._"
-          fi
-
-          # Write to file to avoid multiline output issues
           echo "$NOTES" > /tmp/release_notes.md
           cat /tmp/release_notes.md
-
-          # Pass to next job via output
           {
             echo "notes<<EOF"
             cat /tmp/release_notes.md
@@ -81,32 +71,27 @@ jobs:
           } >> $GITHUB_OUTPUT
 
   build:
-    runs-on: ubuntu-latest
+    runs-on: hub
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check if build script exists and is configured
-        id: build_check
+      - name: Check whether build.sh is implemented
+        id: check
         run: |
-          if [ -f scripts/build.sh ]; then
-            # Check if it's still the stub
-            if grep -q "build.sh is not configured yet" scripts/build.sh; then
-              echo "configured=false" >> $GITHUB_OUTPUT
-              echo "Build script is not configured yet — skipping artifact build."
-            else
-              echo "configured=true" >> $GITHUB_OUTPUT
-            fi
+          # The stub exits with a known message; skip artifacts until it's real.
+          if [ -f scripts/build.sh ] && ! grep -q "build.sh is not configured yet" scripts/build.sh; then
+            echo "configured=true" >> $GITHUB_OUTPUT
           else
             echo "configured=false" >> $GITHUB_OUTPUT
-            echo "No build.sh found — skipping artifact build."
+            echo "build.sh missing or still the stub — skipping artifact build."
           fi
 
       - name: Build artifacts
-        if: steps.build_check.outputs.configured == 'true'
+        if: steps.check.outputs.configured == 'true'
         run: bash scripts/build.sh
 
-      - name: Upload artifacts for release job
-        if: steps.build_check.outputs.configured == 'true'
+      - name: Upload artifacts for the publish job
+        if: steps.check.outputs.configured == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: release-artifacts
@@ -114,28 +99,34 @@ jobs:
           if-no-files-found: warn
 
   publish:
-    runs-on: ubuntu-latest
+    runs-on: hub
     needs: [release-notes, build]
     steps:
       - uses: actions/checkout@v4
 
-      - name: Read xegames.config.yml
+      - name: Install yq
+        run: |
+          mkdir -p ~/bin
+          wget -qO ~/bin/yq \
+            https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
+          chmod +x ~/bin/yq
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: Read notification config
         id: config
         run: |
           ZULIP=$(yq '.notify.zulip' xegames.config.yml)
           ZULIP_STREAM=$(yq '.notify.stream' xegames.config.yml)
           ZULIP_TOPIC=$(yq '.notify.topic' xegames.config.yml)
           REPO=${{ github.event.repository.name }}
+          [ -z "$ZULIP_TOPIC" ] || [ "$ZULIP_TOPIC" = "null" ] && ZULIP_TOPIC="$REPO"
+          {
+            echo "zulip=$ZULIP"
+            echo "zulip_stream=$ZULIP_STREAM"
+            echo "zulip_topic=$ZULIP_TOPIC"
+          } >> $GITHUB_OUTPUT
 
-          if [ -z "$ZULIP_TOPIC" ] || [ "$ZULIP_TOPIC" = "null" ]; then
-            ZULIP_TOPIC="$REPO"
-          fi
-
-          echo "zulip=$ZULIP" >> $GITHUB_OUTPUT
-          echo "zulip_stream=$ZULIP_STREAM" >> $GITHUB_OUTPUT
-          echo "zulip_topic=$ZULIP_TOPIC" >> $GITHUB_OUTPUT
-
-      - name: Download artifacts
+      - name: Download artifacts (if any)
         id: download
         continue-on-error: true
         uses: actions/download-artifact@v4
@@ -143,16 +134,15 @@ jobs:
           name: release-artifacts
           path: dist/
 
-      - name: Create Forgejo release
+      - name: Create the Forgejo release
         env:
           FORGEJO_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           TAG: ${{ github.ref_name }}
           REPO_OWNER: ${{ github.repository_owner }}
           REPO_NAME: ${{ github.event.repository.name }}
         run: |
-          # Create the release
-          RELEASE_ID=$(curl -s \
-            -X POST "https://git.xegames.online/api/v1/repos/$REPO_OWNER/$REPO_NAME/releases" \
+          RELEASE_ID=$(curl -s -X POST \
+            "https://git.xegames.online/api/v1/repos/$REPO_OWNER/$REPO_NAME/releases" \
             -H "Authorization: token $FORGEJO_TOKEN" \
             -H "Content-Type: application/json" \
             -d "{
@@ -162,11 +152,10 @@ jobs:
               \"draft\": false,
               \"prerelease\": false
             }" | jq -r '.id')
-
           echo "RELEASE_ID=$RELEASE_ID" >> $GITHUB_ENV
-          echo "Created release $TAG with ID $RELEASE_ID"
+          echo "Created release $TAG (id $RELEASE_ID)"
 
-      - name: Attach artifacts to release
+      - name: Attach artifacts
         if: steps.download.outcome == 'success'
         env:
           FORGEJO_TOKEN: ${{ secrets.RELEASE_TOKEN }}
@@ -175,8 +164,8 @@ jobs:
         run: |
           for file in dist/*; do
             echo "Attaching $file..."
-            curl -s \
-              -X POST "https://git.xegames.online/api/v1/repos/$REPO_OWNER/$REPO_NAME/releases/$RELEASE_ID/assets" \
+            curl -s -X POST \
+              "https://git.xegames.online/api/v1/repos/$REPO_OWNER/$REPO_NAME/releases/$RELEASE_ID/assets" \
               -H "Authorization: token $FORGEJO_TOKEN" \
               -F "attachment=@$file"
           done
@@ -184,10 +173,8 @@ jobs:
       - name: Notify Zulip
         if: steps.config.outputs.zulip == 'true'
         run: |
-          curl -s \
-            -X POST https://chat.xegames.online/api/v1/messages \
+          curl -s -X POST https://chat.xegames.online/api/v1/messages \
             -u "${{ secrets.ZULIP_BOT_EMAIL }}:${{ secrets.ZULIP_BOT_KEY }}" \
-            -d "type=stream" \
-            -d "to=${{ steps.config.outputs.zulip_stream }}" \
+            -d "type=stream" -d "to=${{ steps.config.outputs.zulip_stream }}" \
             -d "topic=${{ steps.config.outputs.zulip_topic }}" \
             -d "content=🚀 **${{ github.event.repository.name }}** ${{ github.ref_name }} released. https://git.xegames.online/${{ github.repository }}/releases/tag/${{ github.ref_name }}"

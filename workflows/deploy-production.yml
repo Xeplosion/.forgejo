@@ -1,4 +1,18 @@
-name: Deploy to Production
+# =============================================================================
+# Deploy to Production
+# -----------------------------------------------------------------------------
+# Orchestrated from the hub runner: it SSHes into the target server as THIS
+# repo's own service user (per-repo deploy key) and runs the in-repo deploy
+# scripts. Deploy logic lives in git, not on the server.
+#
+# Security: the runner user has no privileges; everything happens over a
+# per-repo SSH key into a `nologin`, home-isolated `svc-<service>` user that can
+# run exactly one sudo command. Host addresses are non-sensitive org variables;
+# SSH credentials and the deploy target are per-repo secrets.
+#
+# Runs on: hub  |  Trigger: push to main
+# =============================================================================
+name: Deploy to Production (push to main → target server)
 
 on:
   push:
@@ -7,21 +21,29 @@ on:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: hub
     env:
-      DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
-      VPS_HOST: ${{ secrets.VPS_HOST }}
-      HUB_HOST: ${{ secrets.HUB_HOST }}
-      SSH_PORT: ${{ secrets.SSH_PORT }}
-      SSH_USER: ${{ secrets.SSH_USER }}
+      VPS_HOST: ${{ vars.VPS_HOST }}            # org variable (non-sensitive)
+      HUB_HOST: ${{ vars.HUB_HOST }}            # org variable (non-sensitive)
+      SSH_PORT: ${{ vars.SSH_PORT }}            # org variable (non-sensitive)
+      SSH_USER: ${{ secrets.SSH_USER }}         # per-repo: this repo's svc-<service> user
+      DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}  # per-repo: vps | hub (production routing)
       REPO: ${{ github.event.repository.name }}
-
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install yq
+        run: |
+          mkdir -p ~/bin
+          wget -qO ~/bin/yq \
+            https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
+          chmod +x ~/bin/yq
+          echo "$HOME/bin" >> $GITHUB_PATH
 
       - name: Read xegames.config.yml
         id: config
         run: |
+          # Per-repo deploy behavior (healthcheck, rollback, notifications).
           HEALTHCHECK_ENABLED=$(yq '.healthcheck.enabled' xegames.config.yml)
           GRACE_PERIOD=$(yq '.healthcheck.grace_period' xegames.config.yml)
           RETRIES=$(yq '.healthcheck.retries' xegames.config.yml)
@@ -30,125 +52,99 @@ jobs:
           ZULIP=$(yq '.notify.zulip' xegames.config.yml)
           ZULIP_STREAM=$(yq '.notify.stream' xegames.config.yml)
           ZULIP_TOPIC=$(yq '.notify.topic' xegames.config.yml)
+          [ -z "$ZULIP_TOPIC" ] || [ "$ZULIP_TOPIC" = "null" ] && ZULIP_TOPIC="$REPO"
 
-          # Default topic to repo name if empty
-          if [ -z "$ZULIP_TOPIC" ] || [ "$ZULIP_TOPIC" = "null" ]; then
-            ZULIP_TOPIC="$REPO"
-          fi
+          {
+            echo "healthcheck_enabled=$HEALTHCHECK_ENABLED"
+            echo "grace_period=$GRACE_PERIOD"
+            echo "retries=$RETRIES"
+            echo "endpoint=$ENDPOINT"
+            echo "auto_rollback=$AUTO_ROLLBACK"
+            echo "zulip=$ZULIP"
+            echo "zulip_stream=$ZULIP_STREAM"
+            echo "zulip_topic=$ZULIP_TOPIC"
+          } >> $GITHUB_OUTPUT
 
-          echo "healthcheck_enabled=$HEALTHCHECK_ENABLED" >> $GITHUB_OUTPUT
-          echo "grace_period=$GRACE_PERIOD" >> $GITHUB_OUTPUT
-          echo "retries=$RETRIES" >> $GITHUB_OUTPUT
-          echo "endpoint=$ENDPOINT" >> $GITHUB_OUTPUT
-          echo "auto_rollback=$AUTO_ROLLBACK" >> $GITHUB_OUTPUT
-          echo "zulip=$ZULIP" >> $GITHUB_OUTPUT
-          echo "zulip_stream=$ZULIP_STREAM" >> $GITHUB_OUTPUT
-          echo "zulip_topic=$ZULIP_TOPIC" >> $GITHUB_OUTPUT
-
-      - name: Set deploy host
+      - name: Resolve target host
         run: |
+          # DEPLOY_TARGET (per-repo secret) is the single source of truth for
+          # which server production deploys reach.
           if [ "$DEPLOY_TARGET" = "vps" ]; then
             echo "HOST=$VPS_HOST" >> $GITHUB_ENV
           else
             echo "HOST=$HUB_HOST" >> $GITHUB_ENV
           fi
 
-      - name: Write SSH key
+      - name: Write deploy key
         run: |
           echo "${{ secrets.SSH_PRIVATE_KEY }}" > /tmp/deploy_key
           chmod 600 /tmp/deploy_key
 
-      - name: Pre-deploy healthcheck
+      # Shared SSH options pulled into a tiny helper to keep steps readable.
+      # (StrictHostKeyChecking=no — TODO: pin known_hosts as a future hardening.)
+      - name: Pre-deploy healthcheck (abort if already unhealthy)
         if: steps.config.outputs.healthcheck_enabled == 'true'
-        id: pre_healthcheck
+        id: pre
         run: |
-          ssh -i /tmp/deploy_key \
-            -o StrictHostKeyChecking=no \
-            -o ConnectTimeout=10 \
-            -o BatchMode=yes \
-            -p $SSH_PORT \
-            $SSH_USER@${{ env.HOST }} \
-            "ENDPOINT=${{ steps.config.outputs.endpoint }} \
-             GRACE_PERIOD=0 \
-             RETRIES=${{ steps.config.outputs.retries }} \
-             bash /home/cicd/$REPO/scripts/healthcheck.sh" || echo "pre_check_failed=true" >> $GITHUB_OUTPUT
+          ssh -i /tmp/deploy_key -o StrictHostKeyChecking=no -o ConnectTimeout=10 \
+            -o BatchMode=yes -p "$SSH_PORT" "$SSH_USER@$HOST" \
+            "ENDPOINT=${{ steps.config.outputs.endpoint }} GRACE_PERIOD=0 RETRIES=${{ steps.config.outputs.retries }} \
+             bash /home/$SSH_USER/$REPO/scripts/healthcheck.sh" \
+            || echo "pre_failed=true" >> $GITHUB_OUTPUT
 
-      - name: Abort if pre-existing failure
-        if: steps.pre_healthcheck.outputs.pre_check_failed == 'true'
+      - name: Stop if it was already broken
+        if: steps.pre.outputs.pre_failed == 'true'
         run: |
-          echo "Service was already unhealthy before deploy — aborting to avoid masking a pre-existing issue."
-          echo "Fix the service manually before re-deploying."
+          echo "Service was unhealthy BEFORE deploy — aborting so we don't mask a pre-existing failure."
           exit 1
 
-      - name: Ensure correct branch and pull
+      - name: Pull latest code
         run: |
-          ssh -i /tmp/deploy_key \
-            -o StrictHostKeyChecking=no \
-            -o ConnectTimeout=10 \
-            -o BatchMode=yes \
-            -p $SSH_PORT \
-            $SSH_USER@${{ env.HOST }} \
-            "cd /home/cicd/$REPO && \
-             git fetch origin && \
-             git checkout main && \
-             git reset --hard origin/main"
+          ssh -i /tmp/deploy_key -o StrictHostKeyChecking=no -o ConnectTimeout=10 \
+            -o BatchMode=yes -p "$SSH_PORT" "$SSH_USER@$HOST" \
+            "cd /home/$SSH_USER/$REPO && git fetch origin && git checkout main && git reset --hard origin/main"
 
       - name: Start service
         run: |
-          ssh -i /tmp/deploy_key \
-            -o StrictHostKeyChecking=no \
-            -o ConnectTimeout=10 \
-            -o BatchMode=yes \
-            -p $SSH_PORT \
-            $SSH_USER@${{ env.HOST }} \
-            "cd /home/cicd/$REPO && bash scripts/service-start.sh"
+          ssh -i /tmp/deploy_key -o StrictHostKeyChecking=no -o ConnectTimeout=10 \
+            -o BatchMode=yes -p "$SSH_PORT" "$SSH_USER@$HOST" \
+            "cd /home/$SSH_USER/$REPO && bash scripts/service-start.sh"
 
       - name: Post-deploy healthcheck
         if: steps.config.outputs.healthcheck_enabled == 'true'
-        id: post_healthcheck
+        id: post
         run: |
-          ssh -i /tmp/deploy_key \
-            -o StrictHostKeyChecking=no \
-            -o ConnectTimeout=10 \
-            -o BatchMode=yes \
-            -p $SSH_PORT \
-            $SSH_USER@${{ env.HOST }} \
-            "ENDPOINT=${{ steps.config.outputs.endpoint }} \
-             GRACE_PERIOD=${{ steps.config.outputs.grace_period }} \
-             RETRIES=${{ steps.config.outputs.retries }} \
-             bash /home/cicd/$REPO/scripts/healthcheck.sh" || echo "post_check_failed=true" >> $GITHUB_OUTPUT
+          ssh -i /tmp/deploy_key -o StrictHostKeyChecking=no -o ConnectTimeout=10 \
+            -o BatchMode=yes -p "$SSH_PORT" "$SSH_USER@$HOST" \
+            "ENDPOINT=${{ steps.config.outputs.endpoint }} GRACE_PERIOD=${{ steps.config.outputs.grace_period }} RETRIES=${{ steps.config.outputs.retries }} \
+             bash /home/$SSH_USER/$REPO/scripts/healthcheck.sh" \
+            || echo "post_failed=true" >> $GITHUB_OUTPUT
 
-      - name: Auto-rollback on failure
+      - name: Auto-rollback on failed healthcheck
         if: |
-          steps.post_healthcheck.outputs.post_check_failed == 'true' &&
+          steps.post.outputs.post_failed == 'true' &&
           steps.config.outputs.auto_rollback == 'true'
         run: |
-          echo "Healthcheck failed — initiating rollback..."
-          ssh -i /tmp/deploy_key \
-            -o StrictHostKeyChecking=no \
-            -o ConnectTimeout=10 \
-            -o BatchMode=yes \
-            -p $SSH_PORT \
-            $SSH_USER@${{ env.HOST }} \
-            "cd /home/cicd/$REPO && \
-             git checkout HEAD~1 && \
-             bash scripts/service-start.sh"
+          # Inline one-commit rollback. (rollback.yml covers manual/multi-commit.)
+          echo "Healthcheck failed — rolling back one commit."
+          ssh -i /tmp/deploy_key -o StrictHostKeyChecking=no -o ConnectTimeout=10 \
+            -o BatchMode=yes -p "$SSH_PORT" "$SSH_USER@$HOST" \
+            "cd /home/$SSH_USER/$REPO && git checkout HEAD~1 && bash scripts/service-start.sh"
 
       - name: Notify Zulip on failure
         if: |
-          steps.post_healthcheck.outputs.post_check_failed == 'true' &&
+          steps.post.outputs.post_failed == 'true' &&
           steps.config.outputs.zulip == 'true'
         run: |
-          curl -s \
-            -X POST https://chat.xegames.online/api/v1/messages \
+          curl -s -X POST https://chat.xegames.online/api/v1/messages \
             -u "${{ secrets.ZULIP_BOT_EMAIL }}:${{ secrets.ZULIP_BOT_KEY }}" \
             -d "type=stream" \
             -d "to=${{ steps.config.outputs.zulip_stream }}" \
             -d "topic=${{ steps.config.outputs.zulip_topic }}" \
             -d "content=🚨 **$REPO** production deploy failed healthcheck. $([ '${{ steps.config.outputs.auto_rollback }}' = 'true' ] && echo 'Rollback triggered.' || echo 'Manual intervention required.')"
 
-      - name: Fail the workflow if healthcheck failed
-        if: steps.post_healthcheck.outputs.post_check_failed == 'true'
+      - name: Fail if the deploy was unhealthy
+        if: steps.post.outputs.post_failed == 'true'
         run: exit 1
 
       - name: Cleanup

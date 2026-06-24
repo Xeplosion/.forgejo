@@ -1,0 +1,40 @@
+# =============================================================================
+# CI — Script / Infra
+# -----------------------------------------------------------------------------
+# Branch-specific CI for the script/infrastructure stack. Runs scripts/validate.sh
+# on every push and PR, gated by the ci.validate flag in xegames.config.yml so a
+# repo can opt out without editing the workflow.
+#
+# This is a BRANCH-SPECIFIC reference. The real copy lives on template-script
+# (and lands at .forgejo/workflows/ci-script.yml in script repos). Other stacks
+# have their own ci-<stack>.yml.
+#
+# Runs on: hub  |  Trigger: push + pull_request
+# =============================================================================
+name: CI — Script / Infra (runs validate.sh)
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: hub
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install yq
+        run: |
+          mkdir -p ~/bin
+          wget -qO ~/bin/yq \
+            https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
+          chmod +x ~/bin/yq
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: Check the validate flag
+        id: config
+        run: echo "validate=$(yq '.ci.validate' xegames.config.yml)" >> $GITHUB_OUTPUT
+
+      - name: Run validate.sh
+        if: steps.config.outputs.validate == 'true'
+        run: bash scripts/validate.sh

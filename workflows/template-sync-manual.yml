@@ -1,0 +1,54 @@
+# =============================================================================
+# Template Sync — Pull Shared Files from .forgejo (manual)
+# -----------------------------------------------------------------------------
+# Same as the scheduled template-sync, but run on demand from the Actions UI.
+# Useful right after creating a repo from a template, or to force an immediate
+# refresh instead of waiting for the daily run.
+#
+# Runs on: hub  |  Trigger: manual dispatch
+# =============================================================================
+name: Template Sync — Pull Shared Files from .forgejo (manual)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: hub
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install yq
+        run: |
+          mkdir -p ~/bin
+          wget -qO ~/bin/yq \
+            https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
+          chmod +x ~/bin/yq
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: Pull shared files from the meta-repo
+        id: sync
+        env:
+          FORGEJO_READ_TOKEN: ${{ secrets.FORGEJO_READ_TOKEN }}
+        run: bash scripts/template-sync.sh
+
+      - name: Open or refresh the sync PR
+        if: steps.sync.outputs.synced == 'true'
+        env:
+          FORGEJO_READ_TOKEN: ${{ secrets.FORGEJO_READ_TOKEN }}
+        run: |
+          OPEN=$(curl -fsSL \
+            -H "Authorization: token ${FORGEJO_READ_TOKEN}" \
+            "https://git.xegames.online/api/v1/repos/${{ vars.OWNER }}/${{ vars.REPO_NAME }}/pulls?state=open&head=template-sync/auto" \
+            | yq -p json 'length')
+          if [[ "$OPEN" == "0" ]]; then
+            curl -fsSL -X POST \
+              -H "Authorization: token ${FORGEJO_READ_TOKEN}" \
+              -H "Content-Type: application/json" \
+              "https://git.xegames.online/api/v1/repos/${{ vars.OWNER }}/${{ vars.REPO_NAME }}/pulls" \
+              -d '{"title":"chore: sync shared template files.","head":"template-sync/auto","base":"main","labels":["template-sync"]}'
+          else
+            echo "A sync PR is already open — the new commit was pushed to it."
+          fi

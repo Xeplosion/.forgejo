@@ -1,59 +1,29 @@
+# =============================================================================
+# Full Sync — Shared Files + All Template Repos
+# -----------------------------------------------------------------------------
+# One-button "make everything consistent" run. It chains the two manual
+# workflows as reusable workflows so the second only starts once the first
+# finishes (a plain HTTP dispatch would NOT wait):
+#   1. force every shared file onto every template branch
+#   2. publish every template branch to its external template repo
+#
+# Runs on: hub (via the called workflows)  |  Trigger: manual dispatch
+# =============================================================================
 name: Full Sync — Shared Files + All Template Repos (manual)
+
 on:
   workflow_dispatch:
+
 jobs:
-  trigger-shared-sync:
-    uses: ./.forgejo/workflows/sync-shared-manual.yml
+  sync-shared-files:
+    uses: ./.forgejo/workflows/sync-shared-files-manual.yml
     with:
-      full_sync: true
+      branch: all
     secrets: inherit
 
-  trigger-template-sync:
-    runs-on: hub
-    needs: trigger-shared-sync
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Import GPG key
-        run: |
-          echo "${{ secrets.SYNC_GPG_KEY }}" | gpg --batch --import
-
-      - name: Configure git
-        run: |
-          git config user.name "XE Games CI"
-          git config user.email "ci@xegames.online"
-          git config user.signingkey 9431552C9B1272EB
-          git config commit.gpgsign true
-
-      - name: Push all template branches to their repos
-        env:
-          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
-        run: |
-          git fetch --all
-          FAILED=false
-          SUMMARY=""
-          for branch in $(git branch -r | grep 'origin/template-' | sed 's|origin/||' | tr -d ' '); do
-            REPO="XeplosionGames/$branch"
-            echo "Pushing $branch → $REPO main..."
-            if ! git push \
-              https://x-token:${{ secrets.SYNC_TOKEN }}@git.xegames.online/$REPO.git \
-              refs/remotes/origin/$branch:refs/heads/main --force; then
-              echo "::error::Failed to push $branch to $REPO main"
-              FAILED=true
-              SUMMARY="$SUMMARY\n  - $branch → $REPO ❌ FAILED"
-            else
-              SUMMARY="$SUMMARY\n  - $branch → $REPO ✅"
-            fi
-          done
-          echo "========================================"
-          echo "Full Sync Summary"
-          echo "========================================"
-          echo -e "$SUMMARY"
-          echo "========================================"
-          if [ "$FAILED" = true ]; then
-            echo "One or more template syncs failed — see above for details."
-            exit 1
-          fi
+  publish-template-branches:
+    needs: sync-shared-files
+    uses: ./.forgejo/workflows/publish-template-branch-manual.yml
+    with:
+      branch: all
+    secrets: inherit

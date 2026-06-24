@@ -1,16 +1,30 @@
-name: Sync Shared Files → Template Branches (manual full run)
+# =============================================================================
+# Sync Shared Files → Template Branches (manual)
+# -----------------------------------------------------------------------------
+# Same destination logic as the push-triggered sync, but instead of reacting to
+# a diff it force-syncs EVERY shared file from sync-config.yml. The `branch`
+# input scopes which template branch receives them: a single branch name, or
+# `all`. Use this to repair drift or seed a freshly created template branch.
+#
+# Exposed as workflow_call so sync-everything.yml can chain it and wait.
+#
+# Runs on: hub  |  Trigger: manual dispatch, or called by sync-everything.yml
+# =============================================================================
+name: Sync Shared Files → Template Branches (manual, one branch or all)
 
 on:
   workflow_dispatch:
     inputs:
-      full_sync:
-        type: boolean
-        default: false
+      branch:
+        description: "Template branch to sync (e.g. template-node), or 'all'"
+        required: true
+        default: 'all'
   workflow_call:
     inputs:
-      full_sync:
-        type: boolean
-        default: false
+      branch:
+        type: string
+        required: false
+        default: 'all'
 
 jobs:
   sync:
@@ -30,133 +44,82 @@ jobs:
           chmod +x ~/bin/yq
           echo "$HOME/bin" >> $GITHUB_PATH
 
-      - name: Get changed files
-        id: changed
-        run: |
-          # Manual trigger always does a full sync regardless of input value —
-          # collect every path listed in sync-config.yml and treat them all
-          # as changed so the sync loop processes every entry.
-          echo "Full sync requested — marking all configured paths as changed."
-          CHANGED=$(yq '.shared[].path' sync-config.yml)
-          echo "Changed files:"
-          echo "$CHANGED"
-          echo "files<<EOF" >> $GITHUB_OUTPUT
-          echo "$CHANGED" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+      - name: Import signing key
+        run: echo "${{ secrets.SYNC_GPG_KEY }}" | gpg --batch --import
 
-      - name: Import GPG key
-        run: |
-          echo "${{ secrets.SYNC_GPG_KEY }}" | gpg --batch --import
-      
-      - name: Configure git
+      - name: Configure git identity
         run: |
           git config user.name "XE Games CI"
           git config user.email "ci@xegames.online"
           git config user.signingkey 9431552C9B1272EB
           git config commit.gpgsign true
 
-      - name: Sync changed files to template branches
+      - name: Force-sync every shared file
         env:
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
-          CHANGED_FILES="${{ steps.changed.outputs.files }}"
+          TARGET_BRANCH="${{ inputs.branch }}"      # specific branch, or 'all'
           ENTRY_COUNT=$(yq '.shared | length' sync-config.yml)
           FAILED=false
-          SYNCED_SUMMARY=""
-          SKIPPED_SUMMARY=""
+          SUMMARY=""
 
           for i in $(seq 0 $((ENTRY_COUNT - 1))); do
-            SYNC_PATH=$(yq ".shared[$i].path" sync-config.yml)
+            SRC=$(yq ".shared[$i].path" sync-config.yml)
+            DEST=$(yq ".shared[$i].dest // \"$SRC\"" sync-config.yml)
             BRANCHES=$(yq ".shared[$i].branches[]" sync-config.yml)
-            RAW_DEST=$(yq ".shared[$i].dest // \"$SYNC_PATH\"" sync-config.yml)
 
-            MATCHED=false
-            while IFS= read -r changed_file; do
-              if [[ "$SYNC_PATH" == */ ]]; then
-                if [[ "$changed_file" == ${SYNC_PATH}* ]]; then
-                  MATCHED=true
-                  break
-                fi
+            SRC_CLEAN="${SRC%/}"
+            DEST_CLEAN="${DEST%/}"
+            echo "::group::Syncing $SRC"
+
+            while IFS= read -r branch; do
+              [ -z "$branch" ] && continue
+              # Skip branches the caller didn't ask for.
+              if [ "$TARGET_BRANCH" != "all" ] && [ "$branch" != "$TARGET_BRANCH" ]; then
+                continue
+              fi
+
+              git clean -fd
+              git fetch origin "$branch" 2>/dev/null || true
+              if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+                git checkout -B "$branch" "origin/$branch"
               else
-                if [[ "$changed_file" == "$SYNC_PATH" ]]; then
-                  MATCHED=true
-                  break
+                git checkout -b "$branch"
+              fi
+
+              if [[ "$SRC" == */ ]]; then
+                while IFS= read -r entry; do
+                  rel="${entry#$SRC_CLEAN/}"
+                  out="$DEST_CLEAN/$rel"
+                  mkdir -p "$(dirname "$out")"
+                  git show "main:$entry" > "$out"
+                  git add "$out"
+                done < <(git ls-tree -r --name-only main "$SRC_CLEAN")
+              else
+                mkdir -p "$(dirname "$DEST_CLEAN")"
+                git show "main:$SRC_CLEAN" > "$DEST_CLEAN"
+                git add "$DEST_CLEAN"
+              fi
+
+              if git diff --staged --quiet; then
+                SUMMARY="$SUMMARY\n  - $SRC → $branch (no change)"
+              else
+                git commit -m "chore: sync $SRC_CLEAN from main."
+                if git push "https://x-token:${SYNC_TOKEN}@git.xegames.online/XeplosionGames/.forgejo.git" "$branch"; then
+                  SUMMARY="$SUMMARY\n  - $SRC → $branch ✅"
+                else
+                  echo "::error::failed to push $SRC to $branch"
+                  FAILED=true
+                  SUMMARY="$SUMMARY\n  - $SRC → $branch ❌ FAILED"
                 fi
               fi
-            done <<< "$CHANGED_FILES"
 
-            if [ "$MATCHED" = true ]; then
-              echo "Match found for $SYNC_PATH — syncing to branches..."
-
-              CLEAN_PATH="${SYNC_PATH%/}"
-              CLEAN_DEST="${RAW_DEST%/}"
-
-              while IFS= read -r branch; do
-                echo "Syncing $SYNC_PATH to $branch (destination: $CLEAN_DEST)..."
-
-                ORIGINAL_BRANCH=$(git rev-parse --abbrev-ref HEAD)
-                trap 'git checkout "$ORIGINAL_BRANCH" 2>/dev/null || git checkout main' EXIT
-
-                git clean -fd
-                git fetch origin "$branch" 2>/dev/null || true
-                if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
-                  git checkout -B "$branch" "origin/$branch"
-                else
-                  git checkout -b "$branch"
-                fi
-
-                if [[ "$SYNC_PATH" == */ ]]; then
-                  while IFS= read -r entry; do
-                    REL="${entry#$CLEAN_PATH/}"
-                    ENTRY_DEST="$CLEAN_DEST/$REL"
-                    mkdir -p "$(dirname "$ENTRY_DEST")"
-                    git show "main:$entry" > "$ENTRY_DEST"
-                    git add "$ENTRY_DEST"
-                  done < <(git ls-tree -r --name-only main "$CLEAN_PATH")
-                else
-                  mkdir -p "$(dirname "$CLEAN_DEST")"
-                  git show "main:$CLEAN_PATH" > "$CLEAN_DEST"
-                  git add "$CLEAN_DEST"
-                fi
-
-                if git diff --staged --quiet; then
-                  echo "No changes for $SYNC_PATH on $branch — skipping."
-                  SKIPPED_SUMMARY="$SKIPPED_SUMMARY\n  - $SYNC_PATH → $branch (no changes)"
-                else
-                  git commit -m "chore: sync $CLEAN_PATH from main."
-                  if ! git push "https://x-token:${SYNC_TOKEN}@git.xegames.online/XeplosionGames/.forgejo.git" "$branch"; then
-                    echo "::error::Failed to push $SYNC_PATH to $branch"
-                    FAILED=true
-                    SYNCED_SUMMARY="$SYNCED_SUMMARY\n  - $SYNC_PATH → $branch ❌ FAILED"
-                  else
-                    echo "Pushed $SYNC_PATH to $branch."
-                    SYNCED_SUMMARY="$SYNCED_SUMMARY\n  - $SYNC_PATH → $branch ✅"
-                  fi
-                fi
-
-                git checkout main
-                trap - EXIT
-
-              done <<< "$BRANCHES"
-            fi
+              git checkout main
+            done <<< "$BRANCHES"
+            echo "::endgroup::"
           done
 
-          echo ""
-          echo "========================================"
-          echo "Sync Summary"
-          echo "========================================"
-          if [ -n "$SYNCED_SUMMARY" ]; then
-            echo -e "Changes pushed:$SYNCED_SUMMARY"
-          fi
-          if [ -n "$SKIPPED_SUMMARY" ]; then
-            echo -e "Skipped (no changes):$SKIPPED_SUMMARY"
-          fi
-          if [ -z "$SYNCED_SUMMARY" ] && [ -z "$SKIPPED_SUMMARY" ]; then
-            echo "No matching paths found in changed files."
-          fi
-          echo "========================================"
-
-          if [ "$FAILED" = true ]; then
-            echo "One or more syncs failed — see above for details."
-            exit 1
-          fi
+          echo "======== Manual sync summary (target: $TARGET_BRANCH) ========"
+          echo -e "${SUMMARY:-  (nothing matched)}"
+          echo "============================================================="
+          [ "$FAILED" = false ] || { echo "One or more syncs failed."; exit 1; }

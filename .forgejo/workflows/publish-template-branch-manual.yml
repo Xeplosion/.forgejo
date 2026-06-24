@@ -1,13 +1,30 @@
+# =============================================================================
+# Publish Template Branch → Template Repo (manual)
+# -----------------------------------------------------------------------------
+# Manually publish one template branch (or all of them) to their external
+# template repos. Same force-push-then-PR behavior as the push-triggered
+# version. Exposed as workflow_call so sync-everything.yml can chain it.
+#
+# Runs on: hub  |  Trigger: manual dispatch, or called by sync-everything.yml
+# =============================================================================
 name: Publish Template Branch → Template Repo (manual, one or all)
+
 on:
   workflow_dispatch:
     inputs:
       branch:
-        description: "Template branch to sync (e.g. template-script) or 'all' for all branches"
+        description: "Template branch to publish (e.g. template-node), or 'all'"
         required: true
         default: 'all'
+  workflow_call:
+    inputs:
+      branch:
+        type: string
+        required: false
+        default: 'all'
+
 jobs:
-  sync:
+  publish:
     runs-on: hub
     steps:
       - uses: actions/checkout@v4
@@ -15,34 +32,35 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Import GPG key
-        run: |
-          echo "${{ secrets.SYNC_GPG_KEY }}" | gpg --batch --import
-      
-      - name: Configure git
+      - name: Import signing key
+        run: echo "${{ secrets.SYNC_GPG_KEY }}" | gpg --batch --import
+
+      - name: Configure git identity
         run: |
           git config user.name "XE Games CI"
           git config user.email "ci@xegames.online"
           git config user.signingkey 9431552C9B1272EB
           git config commit.gpgsign true
 
-      - name: Derive target branches
+      - name: Resolve target branches
         id: targets
         run: |
           git fetch --all
-          INPUT="${{ github.event.inputs.branch }}"
+          INPUT="${{ inputs.branch }}"
           if [ "$INPUT" = "all" ]; then
+            # Every remote template-* branch, stripped to bare names.
             BRANCHES=$(git branch -r | grep 'origin/template-' | sed 's|origin/||' | tr -d ' ')
           else
             BRANCHES="$INPUT"
           fi
-          echo "Target branches:"
-          echo "$BRANCHES"
-          echo "branches<<EOF" >> $GITHUB_OUTPUT
-          echo "$BRANCHES" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-          
-      - name: Push template branches to template repos
+          echo "Target branches:"; echo "$BRANCHES"
+          {
+            echo "branches<<EOF"
+            echo "$BRANCHES"
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
+
+      - name: Publish each branch
         env:
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
@@ -52,36 +70,31 @@ jobs:
             [ -z "$branch" ] && continue
             REPO="XeplosionGames/$branch"
             REMOTE="https://x-token:${SYNC_TOKEN}@git.xegames.online/$REPO.git"
-            echo "Pushing $branch → $REPO main..."
-            if git push "$REMOTE" \
-              refs/remotes/origin/$branch:refs/heads/main --force; then
+            echo "Publishing $branch → $REPO (main)..."
+
+            if git push "$REMOTE" "refs/remotes/origin/$branch:refs/heads/main" --force; then
               SUMMARY="$SUMMARY\n  - $branch → $REPO ✅"
+              continue
+            fi
+
+            echo "Force push blocked — opening a PR instead."
+            TEMP_BRANCH="sync/$branch-$(date +%s)"
+            if git push "$REMOTE" "refs/remotes/origin/$branch:refs/heads/$TEMP_BRANCH"; then
+              PR=$(curl -s -X POST \
+                -H "Authorization: token ${SYNC_TOKEN}" \
+                -H "Content-Type: application/json" \
+                -d "{\"title\":\"chore: sync $branch.\",\"head\":\"$TEMP_BRANCH\",\"base\":\"main\"}" \
+                "https://git.xegames.online/api/v1/repos/$REPO/pulls")
+              PR_URL=$(echo "$PR" | grep -o '"html_url":"[^"]*"' | head -1 | cut -d'"' -f4)
+              SUMMARY="$SUMMARY\n  - $branch → $REPO 🔀 PR: ${PR_URL:-<unknown>}"
             else
-              echo "Force push blocked, falling back to PR..."
-              TEMP_BRANCH="sync/$branch-$(date +%s)"
-              if git push "$REMOTE" \
-                refs/remotes/origin/$branch:refs/heads/$TEMP_BRANCH; then
-                PR=$(curl -s -X POST \
-                  -H "Authorization: token ${SYNC_TOKEN}" \
-                  -H "Content-Type: application/json" \
-                  -d "{\"title\":\"chore: sync $branch\",\"head\":\"$TEMP_BRANCH\",\"base\":\"main\"}" \
-                  https://git.xegames.online/api/v1/repos/$REPO/pulls)
-                PR_URL=$(echo "$PR" | grep -o '"html_url":"[^"]*"' | head -1 | cut -d'"' -f4)
-                SUMMARY="$SUMMARY\n  - $branch → $REPO 🔀 PR opened: $PR_URL"
-              else
-                echo "::error::Failed to push $branch to $REPO (both force push and PR fallback failed)"
-                FAILED=true
-                SUMMARY="$SUMMARY\n  - $branch → $REPO ❌ FAILED"
-              fi
+              echo "::error::could not publish $branch to $REPO"
+              FAILED=true
+              SUMMARY="$SUMMARY\n  - $branch → $REPO ❌ FAILED"
             fi
           done <<< "${{ steps.targets.outputs.branches }}"
-          echo ""
-          echo "========================================"
-          echo "Template Sync Summary"
-          echo "========================================"
+
+          echo "======== Publish summary ========"
           echo -e "$SUMMARY"
-          echo "========================================"
-          if [ "$FAILED" = true ]; then
-            echo "One or more template syncs failed — see above for details."
-            exit 1
-          fi
+          echo "================================="
+          [ "$FAILED" = false ] || { echo "One or more publishes failed."; exit 1; }

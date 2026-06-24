@@ -1,3 +1,14 @@
+# =============================================================================
+# Publish Template Branch → Template Repo
+# -----------------------------------------------------------------------------
+# Second hop of the pipeline: once a template-* branch on this meta-repo is
+# updated (usually by the shared-file sync), force-push it to the matching
+# external template repo's `main`. Branch `template-node` → repo
+# `XeplosionGames/template-node`. If the force push is blocked by protection,
+# fall back to opening a PR.
+#
+# Runs on: hub  |  Trigger: push to any template-* branch
+# =============================================================================
 name: Publish Template Branch → Template Repo (on push)
 
 on:
@@ -6,7 +17,7 @@ on:
       - 'template-*'
 
 jobs:
-  sync:
+  publish:
     runs-on: hub
     steps:
       - uses: actions/checkout@v4
@@ -14,44 +25,43 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Import GPG key
-        run: |
-          echo "${{ secrets.SYNC_GPG_KEY }}" | gpg --batch --import
-      
-      - name: Configure git
+      - name: Import signing key
+        run: echo "${{ secrets.SYNC_GPG_KEY }}" | gpg --batch --import
+
+      - name: Configure git identity
         run: |
           git config user.name "XE Games CI"
           git config user.email "ci@xegames.online"
           git config user.signingkey 9431552C9B1272EB
           git config commit.gpgsign true
 
-      - name: Push template branch to template repo main
+      - name: Push template branch to its template repo
         env:
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
           BRANCH="${{ github.ref_name }}"
           REPO="XeplosionGames/$BRANCH"
           REMOTE="https://x-token:${SYNC_TOKEN}@git.xegames.online/$REPO.git"
+          echo "Publishing $BRANCH → $REPO (main)..."
 
-          echo "Pushing $BRANCH → $REPO main..."
-
-                    if git push "$REMOTE" \
-            refs/heads/$BRANCH:refs/heads/main --force; then
-            echo "Successfully pushed $BRANCH to $REPO main ✅"
-          else
-            echo "Force push blocked, falling back to PR..."
-            TEMP_BRANCH="sync/$BRANCH-$(date +%s)"
-            if git push "$REMOTE" \
-              refs/heads/$BRANCH:refs/heads/$TEMP_BRANCH; then
-              PR=$(curl -s -X POST \
-                -H "Authorization: token ${SYNC_TOKEN}" \
-                -H "Content-Type: application/json" \
-                -d "{\"title\":\"chore: sync $BRANCH\",\"head\":\"$TEMP_BRANCH\",\"base\":\"main\"}" \
-                https://git.xegames.online/api/v1/repos/$REPO/pulls)
-              PR_URL=$(echo "$PR" | grep -o '"html_url":"[^"]*"' | head -1 | cut -d'"' -f4)
-              echo "PR opened: $PR_URL 🔀"
-            else
-              echo "::error::Failed to push $BRANCH to $REPO (both force push and PR fallback failed)"
-              exit 1
-            fi
+          # Preferred path: force the template repo's main to match this branch.
+          if git push "$REMOTE" "refs/heads/$BRANCH:refs/heads/main" --force; then
+            echo "Published $BRANCH → $REPO ✅"
+            exit 0
           fi
+
+          # Fallback: protection blocked the force push, so open a PR instead.
+          echo "Force push blocked — opening a PR instead."
+          TEMP_BRANCH="sync/$BRANCH-$(date +%s)"
+          if ! git push "$REMOTE" "refs/heads/$BRANCH:refs/heads/$TEMP_BRANCH"; then
+            echo "::error::could not push $BRANCH to $REPO (force push and PR fallback both failed)"
+            exit 1
+          fi
+
+          PR=$(curl -s -X POST \
+            -H "Authorization: token ${SYNC_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "{\"title\":\"chore: sync $BRANCH.\",\"head\":\"$TEMP_BRANCH\",\"base\":\"main\"}" \
+            "https://git.xegames.online/api/v1/repos/$REPO/pulls")
+          PR_URL=$(echo "$PR" | grep -o '"html_url":"[^"]*"' | head -1 | cut -d'"' -f4)
+          echo "Opened PR: ${PR_URL:-<unknown>} 🔀"

@@ -28,12 +28,6 @@ ci:
   tests: true               # run test suite if present
   validate: true            # run scripts/validate.sh
 
-deploy:
-  target: ""                # vps or hub
-  test:
-    enabled: false          # set to true when a test environment is configured
-    target: ""              # vps or hub
-
 rollback:
   auto_on_failure: true     # automatically rollback production deploys on healthcheck failure
   auto_on_failure_test: false  # auto-rollback test deploys on healthcheck failure

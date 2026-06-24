@@ -1,12 +1,10 @@
 # =============================================================================
 # Sync Shared Files → Template Branches (manual)
 # -----------------------------------------------------------------------------
-# Same destination logic as the push-triggered sync, but instead of reacting to
-# a diff it force-syncs EVERY shared file from sync-config.yml. The `branch`
-# input scopes which template branch receives them: a single branch name, or
-# `all`. Use this to repair drift or seed a freshly created template branch.
-#
-# Exposed as workflow_call so sync-everything.yml can chain it and wait.
+# Force-sync every shared file from sync-config.yml (sync-shared.sh "all" mode),
+# scoped to one template branch or all of them via the `branch` input. Use it to
+# repair drift or seed a freshly created template branch. Exposed as
+# workflow_call so sync-everything.yml can chain it and wait.
 #
 # Runs on: hub  |  Trigger: manual dispatch, or called by sync-everything.yml
 # =============================================================================
@@ -54,72 +52,8 @@ jobs:
           git config user.signingkey 9431552C9B1272EB
           git config commit.gpgsign true
 
-      - name: Force-sync every shared file
+      - name: Force-sync shared files
         env:
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
-        run: |
-          TARGET_BRANCH="${{ inputs.branch }}"      # specific branch, or 'all'
-          ENTRY_COUNT=$(yq '.shared | length' sync-config.yml)
-          FAILED=false
-          SUMMARY=""
-
-          for i in $(seq 0 $((ENTRY_COUNT - 1))); do
-            SRC=$(yq ".shared[$i].path" sync-config.yml)
-            DEST=$(yq ".shared[$i].dest // \"$SRC\"" sync-config.yml)
-            BRANCHES=$(yq ".shared[$i].branches[]" sync-config.yml)
-
-            SRC_CLEAN="${SRC%/}"
-            DEST_CLEAN="${DEST%/}"
-            echo "::group::Syncing $SRC"
-
-            while IFS= read -r branch; do
-              [ -z "$branch" ] && continue
-              # Skip branches the caller didn't ask for.
-              if [ "$TARGET_BRANCH" != "all" ] && [ "$branch" != "$TARGET_BRANCH" ]; then
-                continue
-              fi
-
-              git clean -fd
-              git fetch origin "$branch" 2>/dev/null || true
-              if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
-                git checkout -B "$branch" "origin/$branch"
-              else
-                git checkout -b "$branch"
-              fi
-
-              if [[ "$SRC" == */ ]]; then
-                while IFS= read -r entry; do
-                  rel="${entry#$SRC_CLEAN/}"
-                  out="$DEST_CLEAN/$rel"
-                  mkdir -p "$(dirname "$out")"
-                  git show "main:$entry" > "$out"
-                  git add "$out"
-                done < <(git ls-tree -r --name-only main "$SRC_CLEAN")
-              else
-                mkdir -p "$(dirname "$DEST_CLEAN")"
-                git show "main:$SRC_CLEAN" > "$DEST_CLEAN"
-                git add "$DEST_CLEAN"
-              fi
-
-              if git diff --staged --quiet; then
-                SUMMARY="$SUMMARY\n  - $SRC → $branch (no change)"
-              else
-                git commit -m "chore: sync $SRC_CLEAN from main."
-                if git push "https://x-token:${SYNC_TOKEN}@git.xegames.online/XeplosionGames/.forgejo.git" "$branch"; then
-                  SUMMARY="$SUMMARY\n  - $SRC → $branch ✅"
-                else
-                  echo "::error::failed to push $SRC to $branch"
-                  FAILED=true
-                  SUMMARY="$SUMMARY\n  - $SRC → $branch ❌ FAILED"
-                fi
-              fi
-
-              git checkout main
-            done <<< "$BRANCHES"
-            echo "::endgroup::"
-          done
-
-          echo "======== Manual sync summary (target: $TARGET_BRANCH) ========"
-          echo -e "${SUMMARY:-  (nothing matched)}"
-          echo "============================================================="
-          [ "$FAILED" = false ] || { echo "One or more syncs failed."; exit 1; }
+          TARGET_BRANCH: ${{ inputs.branch }}
+        run: bash .forgejo/scripts/sync-shared.sh all

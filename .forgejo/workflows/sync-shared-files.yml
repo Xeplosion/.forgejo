@@ -1,15 +1,13 @@
 # =============================================================================
 # Sync Shared Files → Template Branches
 # -----------------------------------------------------------------------------
-# When a shared file changes on `main`, copy it onto every template branch that
-# `sync-config.yml` says should receive it, then commit + push (signed).
-# `publish-template-branch.yml` takes it from there (template branch → repo).
+# On any push to main, run the shared sync in "changed" mode: sync-shared.sh
+# diffs HEAD~1..HEAD and only touches the entries in sync-config.yml that
+# actually changed. There is no `paths:` filter to maintain — sync-config.yml is
+# the single source of truth, and a push that touches no shared file just exits
+# with "nothing matched". (publish-template-branch.yml handles the next hop.)
 #
-# This is the AUTHORITATIVE push path. The list of what-syncs-where lives in
-# sync-config.yml; the `paths:` trigger below must mirror its source paths so a
-# change to a shared file actually wakes this workflow up.
-#
-# Runs on: hub  |  Trigger: push to main (shared paths only)
+# Runs on: hub  |  Trigger: push to main
 # =============================================================================
 name: Sync Shared Files → Template Branches (on push to main)
 
@@ -17,23 +15,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      # Keep in lockstep with the `path:` entries in sync-config.yml.
-      - 'ISSUE_TEMPLATE/**'
-      - 'pull_request_template.md'
-      - 'SYNCED_CODEOWNERS'
-      - 'scripts/template-sync.sh'
-      - 'scripts/service-start.sh'
-      - 'scripts/service-stop.sh'
-      - 'scripts/healthcheck.sh'
-      - 'workflows/template-sync.yml'
-      - 'workflows/template-sync-manual.yml'
-      - 'workflows/deploy-production.yml'
-      - 'workflows/deploy-test.yml'
-      - 'workflows/rollback.yml'
-      - 'workflows/healthcheck.yml'
-      - 'workflows/release.yml'
-      - 'sync-config.yml'
 
 jobs:
   sync:
@@ -42,29 +23,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-          fetch-depth: 0            # need full history to diff HEAD~1..HEAD
+          fetch-depth: 0            # need HEAD~1 for the diff
           persist-credentials: false
 
       - name: Install yq
         run: |
-          # yq is not guaranteed on the host runner; pin a known build into ~/bin.
           mkdir -p ~/bin
           wget -qO ~/bin/yq \
             https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
           chmod +x ~/bin/yq
           echo "$HOME/bin" >> $GITHUB_PATH
-
-      - name: Determine changed files
-        id: changed
-        run: |
-          # Only the files touched by this push are candidates for syncing.
-          CHANGED=$(git diff --name-only HEAD~1 HEAD)
-          echo "Changed files:"; echo "$CHANGED"
-          {
-            echo "files<<EOF"
-            echo "$CHANGED"
-            echo "EOF"
-          } >> $GITHUB_OUTPUT
 
       - name: Import signing key
         run: echo "${{ secrets.SYNC_GPG_KEY }}" | gpg --batch --import
@@ -76,86 +44,7 @@ jobs:
           git config user.signingkey 9431552C9B1272EB
           git config commit.gpgsign true
 
-      - name: Copy changed shared files onto their template branches
+      - name: Sync changed shared files
         env:
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
-        run: |
-          CHANGED_FILES="${{ steps.changed.outputs.files }}"
-          ENTRY_COUNT=$(yq '.shared | length' sync-config.yml)
-          FAILED=false
-          SUMMARY=""
-
-          # Does any changed file match this entry's source path?
-          matches_entry() {
-            local src="$1"
-            while IFS= read -r f; do
-              if [[ "$src" == */ ]]; then
-                [[ "$f" == "${src}"* ]] && return 0   # directory prefix
-              else
-                [[ "$f" == "$src" ]] && return 0       # exact file
-              fi
-            done <<< "$CHANGED_FILES"
-            return 1
-          }
-
-          for i in $(seq 0 $((ENTRY_COUNT - 1))); do
-            SRC=$(yq ".shared[$i].path" sync-config.yml)
-            DEST=$(yq ".shared[$i].dest // \"$SRC\"" sync-config.yml)
-            BRANCHES=$(yq ".shared[$i].branches[]" sync-config.yml)
-
-            matches_entry "$SRC" || continue
-            echo "::group::Syncing $SRC"
-
-            SRC_CLEAN="${SRC%/}"
-            DEST_CLEAN="${DEST%/}"
-
-            while IFS= read -r branch; do
-              [ -z "$branch" ] && continue
-
-              # Start each branch from its current remote state.
-              git clean -fd
-              git fetch origin "$branch" 2>/dev/null || true
-              if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
-                git checkout -B "$branch" "origin/$branch"
-              else
-                git checkout -b "$branch"
-              fi
-
-              # Copy the file (or every file under the directory) from main → dest.
-              if [[ "$SRC" == */ ]]; then
-                while IFS= read -r entry; do
-                  rel="${entry#$SRC_CLEAN/}"
-                  out="$DEST_CLEAN/$rel"
-                  mkdir -p "$(dirname "$out")"
-                  git show "main:$entry" > "$out"
-                  git add "$out"
-                done < <(git ls-tree -r --name-only main "$SRC_CLEAN")
-              else
-                mkdir -p "$(dirname "$DEST_CLEAN")"
-                git show "main:$SRC_CLEAN" > "$DEST_CLEAN"
-                git add "$DEST_CLEAN"
-              fi
-
-              # Only commit + push if the branch actually differs.
-              if git diff --staged --quiet; then
-                SUMMARY="$SUMMARY\n  - $SRC → $branch (no change)"
-              else
-                git commit -m "chore: sync $SRC_CLEAN from main."
-                if git push "https://x-token:${SYNC_TOKEN}@git.xegames.online/XeplosionGames/.forgejo.git" "$branch"; then
-                  SUMMARY="$SUMMARY\n  - $SRC → $branch ✅"
-                else
-                  echo "::error::failed to push $SRC to $branch"
-                  FAILED=true
-                  SUMMARY="$SUMMARY\n  - $SRC → $branch ❌ FAILED"
-                fi
-              fi
-
-              git checkout main
-            done <<< "$BRANCHES"
-            echo "::endgroup::"
-          done
-
-          echo "======== Sync summary ========"
-          echo -e "${SUMMARY:-  (no matching paths)}"
-          echo "=============================="
-          [ "$FAILED" = false ] || { echo "One or more syncs failed."; exit 1; }
+        run: bash .forgejo/scripts/sync-shared.sh changed

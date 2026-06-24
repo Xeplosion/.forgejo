@@ -159,6 +159,24 @@ branches. When a file on `main` changes, `sync-shared.yml` reads this mapping
 to determine which template branches need updating. To add a new shared file,
 add an entry to `sync-config.yml` — no workflow changes needed.
 
+### Removing a file from template branches
+
+The sync system is **additive** — `sync-shared-files.yml` copies and overwrites
+files but never deletes them. Removing a file from `main` does not remove it from
+the template branches or the template repos.
+
+To remove a file that should no longer exist on a template branch:
+
+1. `git rm` the file on each affected template branch and push.
+2. The publish workflow force-pushes the branch to its template repo, so the
+   deletion propagates on the next run.
+3. If the file was a tracked shared file, also remove its entry from
+   `sync-config.yml` (and the `paths:` trigger in `sync-shared-files.yml`) so it
+   isn't re-added.
+
+`validate-template-branches.yml` guards the opposite case — it fails if a
+*required* branch-specific file goes missing.
+
 ### Adding a new template repo
 
 To add a new template repo:

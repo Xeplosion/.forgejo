@@ -1,38 +1,46 @@
 # =============================================================================
 # REFERENCE ONLY — NOT SYNCED TO TEMPLATE BRANCHES
 # =============================================================================
-# This file documents all available configuration fields and their purpose.
-# It is not distributed to template branches via sync-config.yml.
-# Each template branch has its own xegames.config.yml with stack-appropriate
-# defaults. Edit those directly on the relevant template branch.
+# Documents every available configuration field and its purpose. It is NOT
+# distributed via sync-config.yml. Each template branch keeps its own
+# xegames.config.yml with stack-appropriate defaults — edit those directly on
+# the relevant template branch.
 # =============================================================================
 
 # xegames.config.yml
-# XeplosionGames standard repository configuration.
-# Read by CI and deploy workflows to control behaviour per repo.
+# Standard XeplosionGames repo config, read by the CI / deploy / release
+# workflows to control behavior per repo.
 
 healthcheck:
   enabled: true
-  grace_period: 15          # seconds to wait after restart before first check
-  retries: 3                # number of attempts before marking as failed
-  endpoint: ""              # HTTP URL to check for production (leave empty for non-HTTP services)
-  test_endpoint: ""         # HTTP URL to check for test environment (only used if deploy.test.enabled: true)
+  grace_period: 15          # seconds to wait after restart before the first check
+  retries: 3                # attempts before the service is marked failed
+  endpoint: ""              # production HTTP URL to check (empty = non-HTTP service)
+  test_endpoint: ""         # test HTTP URL to check (used only if deploy.test.enabled)
 
-  # NOTE: interval is a reference value only — it cannot be read dynamically by Forgejo Actions.
-  # When setting up a repo, manually mirror this value into the cron expression in
+  # interval is reference-only — Forgejo Actions cannot read it at runtime. When
+  # setting up a repo, mirror this value into the cron expression in
   # .forgejo/workflows/healthcheck.yml (e.g. 60 minutes = "0 * * * *").
   interval: 60              # intended minutes between scheduled healthchecks
 
 ci:
-  format_check: true        # run code formatter check
-  tests: true               # run test suite if present
+  format_check: true        # run the formatter check step
+  tests: true               # run the test suite if present
   validate: true            # run scripts/validate.sh
 
+deploy:
+  # Production routing — which server this repo deploys to — is the per-repo
+  # DEPLOY_TARGET *secret*, not a field here, so a push can't change it. Only the
+  # optional test environment is configured in this file.
+  test:
+    enabled: false          # set true once a test environment exists
+    target: ""              # vps | hub — which server the test env deploys to
+
 rollback:
-  auto_on_failure: true     # automatically rollback production deploys on healthcheck failure
-  auto_on_failure_test: false  # auto-rollback test deploys on healthcheck failure
+  auto_on_failure: true        # auto-rollback production on a failed post-deploy healthcheck
+  auto_on_failure_test: false  # auto-rollback the test env on failure
 
 notify:
-  zulip: false              # enable Zulip notifications on failure
-  stream: "DevOps"          # Zulip stream to notify
-  topic: ""                 # leave empty to default to the repo name
+  zulip: false              # enable Zulip notifications on failure / release
+  stream: "DevOps"          # Zulip stream to post to
+  topic: ""                 # empty = default to the repo name

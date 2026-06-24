@@ -1,29 +1,36 @@
-# sync-config.yml
-# Defines which files are shared across template branches.
-# When a file matching a path is changed on master, sync-shared.yml will
-# copy it to all branches listed under that path.
+# =============================================================================
+# sync-config.yml — single source of truth for shared-file distribution
+# -----------------------------------------------------------------------------
+# Lives on main only (not synced). Read by both halves of the sync system:
+#   - .forgejo/scripts/sync-shared.sh   push side: main → template branches
+#   - scripts/template-sync.sh          pull side: meta-repo → implementer repos
 #
-# Fields:
-#   path  — source path on main (directories end with /)
-#   dest  — destination path on template branch (optional, defaults to path)
-#           Use this when the destination differs from the source, e.g. when
-#           workflows/ on main must land at .forgejo/workflows/ on template branches.
-#   branches — list of template branches to sync this file to
+# Each entry under `shared:` declares one file (or directory) and the template
+# branches that receive it:
+#   path      source path on main (directories end with /)
+#   dest      destination path on the template branch (defaults to path).
+#             Needed when they differ — e.g. workflows/ on main must land at
+#             .forgejo/workflows/ on the template branches.
+#   branches  template branches to sync this entry to
 #
-# DO NOT add the following to this file — they are branch-specific:
-#   - xegames.config.yml        (different defaults per stack)
-#   - scripts/validate.sh       (stack-specific implementation)
-#   - scripts/build.sh          (stack-specific build commands)
-#   - workflows/ci-*.yml        (stack-specific CI workflows)
-#   - workflows/promote.yml     (different branch trigger per template)
-#   - .editorconfig             (stack-specific)
-#   - .gitignore                (stack-specific)
-#   - README.md                 (stack-specific)
-#   - Any stack-specific files  (.prettierrc, tsconfig.json, pyproject.toml, etc.)
+# DO NOT add branch-specific files here — they intentionally differ per stack
+# and are edited directly on each template branch:
+#   - xegames.config.yml          (different defaults per stack)
+#   - scripts/validate.sh         (stack-specific implementation)
+#   - scripts/build.sh            (stack-specific build commands)
+#   - workflows/ci-*.yml          (stack-specific CI)
+#   - workflows/promote.yml       (different trigger branch per repo)
+#   - .template-sync.yml          (each repo sets its own source.branch)
+#   - .editorconfig / .gitignore  (stack-specific)
+#   - README.md                   (stack-specific)
+#   - .prettierrc, tsconfig.json, pyproject.toml, composer.json, etc.
+# =============================================================================
 
 shared:
-  # ISSUE_TEMPLATE stays at repo root on template branches — Forgejo looks
-  # for issue templates at ISSUE_TEMPLATE/ not .forgejo/ISSUE_TEMPLATE/
+  # --- Distributed to ALL template branches ---------------------------------
+
+  # Issue forms stay at repo root on template branches — Forgejo looks for them
+  # at ISSUE_TEMPLATE/, not .forgejo/ISSUE_TEMPLATE/.
   - path: ISSUE_TEMPLATE/
     dest: ISSUE_TEMPLATE/
     branches:
@@ -44,7 +51,20 @@ shared:
       - template-python
       - template-php
 
-  # Scripts stay at scripts/ on template branches
+  # Named SYNCED_CODEOWNERS on main so Forgejo doesn't treat it as THIS repo's
+  # CODEOWNERS; it lands as .forgejo/CODEOWNERS on each template branch.
+  - path: SYNCED_CODEOWNERS
+    dest: .forgejo/CODEOWNERS
+    branches:
+      - template-issues
+      - template-script
+      - template-dotnet
+      - template-node
+      - template-python
+      - template-php
+
+  # Implementer-side pull-sync mechanism — distributed everywhere so any repo
+  # created from a template can keep itself up to date afterward.
   - path: scripts/template-sync.sh
     dest: scripts/template-sync.sh
     branches:
@@ -55,17 +75,43 @@ shared:
       - template-python
       - template-php
 
+  - path: workflows/template-sync.yml
+    dest: .forgejo/workflows/template-sync.yml
+    branches:
+      - template-issues
+      - template-script
+      - template-dotnet
+      - template-node
+      - template-python
+      - template-php
+
+  - path: workflows/template-sync-manual.yml
+    dest: .forgejo/workflows/template-sync-manual.yml
+    branches:
+      - template-issues
+      - template-script
+      - template-dotnet
+      - template-node
+      - template-python
+      - template-php
+
+  # --- Deploying stacks only (script, node, python, php) --------------------
+
   - path: scripts/service-start.sh
     dest: scripts/service-start.sh
     branches:
       - template-script
       - template-node
+      - template-python
+      - template-php
 
   - path: scripts/service-stop.sh
     dest: scripts/service-stop.sh
     branches:
       - template-script
       - template-node
+      - template-python
+      - template-php
 
   - path: scripts/healthcheck.sh
     dest: scripts/healthcheck.sh
@@ -75,8 +121,8 @@ shared:
       - template-python
       - template-php
 
-  # Workflows on main live at workflows/ but must land at .forgejo/workflows/
-  # on template branches so Forgejo Actions can pick them up
+  # Workflow templates live at workflows/ on main and land at .forgejo/workflows/
+  # on template branches so Forgejo Actions picks them up.
   - path: workflows/deploy-production.yml
     dest: .forgejo/workflows/deploy-production.yml
     branches:
@@ -109,19 +155,11 @@ shared:
       - template-python
       - template-php
 
+  # --- Releasing stacks (all except issues) ---------------------------------
+
   - path: workflows/release.yml
     dest: .forgejo/workflows/release.yml
     branches:
-      - template-script
-      - template-dotnet
-      - template-node
-      - template-python
-      - template-php
-
-  - path: SYNCED_CODEOWNERS
-    dest: .forgejo/CODEOWNERS
-    branches:
-      - template-issues
       - template-script
       - template-dotnet
       - template-node

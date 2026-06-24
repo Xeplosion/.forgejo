@@ -1,0 +1,72 @@
+# Lives in .forgejo/.forgejo/workflows/ on the meta-repo. NOT synced — this is a
+# meta-repo guardrail, not a template distributed to other repos.
+name: Validate Template Branches (required branch-specific files present)
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: hub
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install yq
+        run: |
+          mkdir -p ~/bin
+          wget -qO ~/bin/yq \
+            https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
+          chmod +x ~/bin/yq
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: Fetch all template branches
+        run: |
+          git fetch origin '+refs/heads/template-*:refs/remotes/origin/template-*'
+
+      - name: Check required files exist on each branch
+        run: |
+          MISSING=0
+          SUMMARY=""
+
+          for branch in $(yq '.branches | keys | .[]' required-files.yml); do
+            if ! git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+              echo "::error::Template branch '$branch' does not exist."
+              SUMMARY="$SUMMARY\n  - $branch ❌ branch missing entirely"
+              MISSING=1
+              continue
+            fi
+
+            while IFS= read -r path; do
+              [ -z "$path" ] && continue
+              if git cat-file -e "origin/$branch:$path" 2>/dev/null; then
+                SUMMARY="$SUMMARY\n  - $branch: $path ✅"
+              else
+                echo "::error::$branch is missing required file: $path"
+                SUMMARY="$SUMMARY\n  - $branch: $path ❌ MISSING"
+                MISSING=1
+              fi
+            done < <(yq ".branches.\"$branch\"[]" required-files.yml)
+          done
+
+          echo ""
+          echo "========================================"
+          echo "Template Branch Validation"
+          echo "========================================"
+          echo -e "$SUMMARY"
+          echo "========================================"
+
+          if [ "$MISSING" -ne 0 ]; then
+            echo "One or more template branches are missing required files — see above."
+            exit 1
+          fi
+          echo "All required branch-specific files are present."

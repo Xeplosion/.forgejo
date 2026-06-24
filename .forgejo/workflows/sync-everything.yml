@@ -1,4 +1,4 @@
-name: Full Sync All Templates
+name: Full Sync — Shared Files + All Template Repos (manual)
 on:
   workflow_dispatch:
 jobs:

@@ -1,16 +1,25 @@
-name: Sync Shared Files to Template Branches (Manual)
+name: Sync Shared Files → Template Branches (on push to main)
 
 on:
-  workflow_dispatch:
-    inputs:
-      full_sync:
-        type: boolean
-        default: false
-  workflow_call:
-    inputs:
-      full_sync:
-        type: boolean
-        default: false
+  push:
+    branches:
+      - main
+    paths:
+      # Keep this list in sync with sync-config.yml.
+      # If you add a new shared file to sync-config.yml, add it here too.
+      - 'ISSUE_TEMPLATE/**'
+      - 'pull_request_template.md'
+      - 'CODEOWNERS'
+      - 'scripts/service-start.sh'
+      - 'scripts/service-stop.sh'
+      - 'scripts/sync-implementers.sh'
+      - 'scripts/healthcheck.sh'
+      - 'workflows/deploy-production.yml'
+      - 'workflows/deploy-test.yml'
+      - 'workflows/rollback.yml'
+      - 'workflows/healthcheck.yml'
+      - 'workflows/release.yml'
+      - 'sync-config.yml'
 
 jobs:
   sync:
@@ -33,11 +42,7 @@ jobs:
       - name: Get changed files
         id: changed
         run: |
-          # Manual trigger always does a full sync regardless of input value —
-          # collect every path listed in sync-config.yml and treat them all
-          # as changed so the sync loop processes every entry.
-          echo "Full sync requested — marking all configured paths as changed."
-          CHANGED=$(yq '.shared[].path' sync-config.yml)
+          CHANGED=$(git diff --name-only HEAD~1 HEAD)
           echo "Changed files:"
           echo "$CHANGED"
           echo "files<<EOF" >> $GITHUB_OUTPUT

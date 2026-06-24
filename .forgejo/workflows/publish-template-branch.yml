@@ -1,4 +1,4 @@
-name: Sync Template Branch to Template Repo
+name: Publish Template Branch → Template Repo (on push)
 
 on:
   push:

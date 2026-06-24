@@ -1,4 +1,4 @@
-name: Sync Template Branch to Template Repo (Manual)
+name: Publish Template Branch → Template Repo (manual, one or all)
 on:
   workflow_dispatch:
     inputs:

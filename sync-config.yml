@@ -45,8 +45,8 @@ shared:
       - template-php
 
   # Scripts stay at scripts/ on template branches
-  - path: scripts/sync-implementers.sh
-    dest: scripts/sync-implementers.sh
+  - path: scripts/template-sync.sh
+    dest: scripts/template-sync.sh
     branches:
       - template-issues
       - template-script
